@@ -121,6 +121,7 @@ jobs:
           ${{ matrix.tauri_args }}
 
       - name: Collect slim artifacts
+        shell: bash
         run: |
           bash .github/scripts/collect-artifacts.sh \
             slim ${{ matrix.target }} ${{ matrix.bundle_dir }}
@@ -138,6 +139,7 @@ jobs:
           --config src-tauri/tauri.full.conf.json
 
       - name: Collect full artifacts
+        shell: bash
         run: |
           bash .github/scripts/collect-artifacts.sh \
             full ${{ matrix.target }} ${{ matrix.bundle_dir }}
