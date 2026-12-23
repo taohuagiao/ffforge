@@ -1,5 +1,6 @@
 use serde::Serialize;
 use std::fs;
+use tauri::Manager;
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -113,6 +114,10 @@ fn unsupported_msg(path: &Path) -> String {
 }
 
 fn find_bin(name: &str) -> Option<PathBuf> {
+    find_bin_with(name, None)
+}
+
+fn find_bin_with(name: &str, resource_dir: Option<&Path>) -> Option<PathBuf> {
     let file_name = if cfg!(windows) {
         format!("{name}.exe")
     } else {
@@ -123,6 +128,14 @@ fn find_bin(name: &str) -> Option<PathBuf> {
         let p = PathBuf::from(env_path);
         if p.is_file() {
             return Some(p);
+        }
+    }
+
+    if let Some(dir) = resource_dir {
+        for cand in [dir.join(&file_name), dir.join("bin").join(&file_name)] {
+            if cand.is_file() {
+                return Some(cand);
+            }
         }
     }
 
@@ -504,7 +517,11 @@ fn compress_pptx(
     result
 }
 
-fn compress_blocking(input: String, level_name: &str) -> Result<CompressResult, String> {
+fn compress_blocking(
+    input: String,
+    level_name: &str,
+    resource_dir: Option<PathBuf>,
+) -> Result<CompressResult, String> {
     let in_path = PathBuf::from(&input);
     if !in_path.is_file() {
         return Err("文件不存在".into());
@@ -516,9 +533,9 @@ fn compress_blocking(input: String, level_name: &str) -> Result<CompressResult, 
     }
 
     let lv = level_of(level_name);
-    let ffmpeg = find_bin("ffmpeg")
+    let ffmpeg = find_bin_with("ffmpeg", resource_dir.as_deref())
         .ok_or("未找到 ffmpeg：请先安装 ffmpeg，或把它放到应用同目录 / PATH 中")?;
-    let ffprobe = find_bin("ffprobe");
+    let ffprobe = find_bin_with("ffprobe", resource_dir.as_deref());
 
     let (out_path, msg) = match kind {
         "video" => {
@@ -571,8 +588,9 @@ fn compress_blocking(input: String, level_name: &str) -> Result<CompressResult, 
 }
 
 #[tauri::command]
-fn check_env() -> EnvInfo {
-    match find_bin("ffmpeg") {
+fn check_env(app: tauri::AppHandle) -> EnvInfo {
+    let resource_dir = app.path().resource_dir().ok();
+    match find_bin_with("ffmpeg", resource_dir.as_deref()) {
         Some(p) => {
             let version = Command::new(&p)
                 .arg("-version")
@@ -632,8 +650,13 @@ fn inspect_files(paths: Vec<String>) -> Vec<FileMeta> {
 }
 
 #[tauri::command]
-async fn compress_file(input: String, level: String) -> Result<CompressResult, String> {
-    tauri::async_runtime::spawn_blocking(move || compress_blocking(input, &level))
+async fn compress_file(
+    app: tauri::AppHandle,
+    input: String,
+    level: String,
+) -> Result<CompressResult, String> {
+    let resource_dir = app.path().resource_dir().ok();
+    tauri::async_runtime::spawn_blocking(move || compress_blocking(input, &level, resource_dir))
         .await
         .map_err(|e| format!("任务执行异常: {e}"))?
 }
@@ -689,6 +712,20 @@ mod tests {
         ));
         fs::create_dir_all(&dir).unwrap();
         dir
+    }
+
+    #[test]
+    fn bundled_ffmpeg_is_found_in_resource_dir() {
+        let dir = temp_dir("resource");
+        let exe_name = if cfg!(windows) {
+            "ffmpeg.exe"
+        } else {
+            "ffmpeg"
+        };
+        let bin = dir.join(exe_name);
+        fs::write(&bin, b"stub").unwrap();
+        assert_eq!(find_bin_with("ffmpeg", Some(&dir)), Some(bin));
+        let _ = fs::remove_dir_all(&dir);
     }
 
     fn run(args: &[&str]) {
@@ -790,7 +827,8 @@ mod tests {
         let dir = temp_dir("ppt-legacy");
         let input = dir.join("old.ppt");
         fs::write(&input, b"not a zip").unwrap();
-        let err = compress_blocking(input.to_string_lossy().to_string(), "standard").unwrap_err();
+        let err =
+            compress_blocking(input.to_string_lossy().to_string(), "standard", None).unwrap_err();
         assert!(err.contains("pptx") || err.contains(".ppt"), "unexpected: {err}");
         let _ = fs::remove_dir_all(&dir);
     }

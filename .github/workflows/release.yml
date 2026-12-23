@@ -1,0 +1,187 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing tag to publish (e.g. v1.0.0)"
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: ${{ matrix.target }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-22.04
+            target: linux-x64
+            bundles: deb,rpm,appimage
+          - os: windows-latest
+            target: windows-x64
+            bundles: msi,nsis
+          - os: macos-15
+            target: macos-arm64
+            bundles: app,dmg
+          - os: macos-15-intel
+            target: macos-x64
+            bundles: app,dmg
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+
+      - name: Install Linux dependencies
+        if: matrix.os == 'ubuntu-22.04'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev build-essential curl wget file \
+            libxdo-dev libssl-dev libayatana-appindicator3-dev \
+            librsvg2-dev patchelf rpm libfuse2
+
+      - name: Install npm dependencies
+        run: npm ci
+
+      - name: Fetch static ffmpeg
+        run: npm install --no-save --package-lock=false ffmpeg-static
+
+      - name: Prepare bundled ffmpeg
+        shell: bash
+        run: |
+          set -euo pipefail
+          BIN=$(node -p 'require("ffmpeg-static").replace(/\\/g, "/")')
+          echo "ffmpeg-static: $BIN"
+          mkdir -p src-tauri/resources
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            cp "$BIN" src-tauri/resources/ffmpeg.exe
+            FF="$PWD/src-tauri/resources/ffmpeg.exe"
+            cat > src-tauri/tauri.full.conf.json <<'JSON'
+          {"bundle":{"resources":{"resources/ffmpeg.exe":"ffmpeg.exe"}}}
+          JSON
+          else
+            cp "$BIN" src-tauri/resources/ffmpeg
+            chmod +x src-tauri/resources/ffmpeg
+            FF="$PWD/src-tauri/resources/ffmpeg"
+            cat > src-tauri/tauri.full.conf.json <<'JSON'
+          {"bundle":{"resources":{"resources/ffmpeg":"ffmpeg"}}}
+          JSON
+          fi
+          "$FF" -version | head -n 1
+
+      - name: Build slim bundle
+        run: npx tauri build --bundles ${{ matrix.bundles }}
+
+      - name: Collect slim artifacts
+        run: |
+          bash .github/scripts/collect-artifacts.sh \
+            slim ${{ matrix.target }}
+
+      - name: Clear slim bundles
+        shell: bash
+        run: rm -rf src-tauri/target/release/bundle
+
+      - name: Build full bundle (bundled ffmpeg)
+        run: >
+          npx tauri build --bundles ${{ matrix.bundles }}
+          --config src-tauri/tauri.full.conf.json
+
+      - name: Collect full artifacts
+        run: |
+          bash .github/scripts/collect-artifacts.sh \
+            full ${{ matrix.target }}
+
+      - name: Add Windows portable zips
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $Version = node -p "require('./src-tauri/tauri.conf.json').version"
+          New-Item -ItemType Directory -Force pkg-full, pkg-slim | Out-Null
+          Copy-Item src-tauri/target/release/ffforge.exe pkg-full/FFForge.exe
+          Copy-Item src-tauri/resources/ffmpeg.exe pkg-full/ffmpeg.exe
+          Copy-Item src-tauri/target/release/ffforge.exe pkg-slim/FFForge.exe
+          $Full = "artifacts/FFForge-$Version-full-windows-x64-portable.zip"
+          $Slim = "artifacts/FFForge-$Version-slim-windows-x64-portable.zip"
+          Compress-Archive -Path pkg-full/* -DestinationPath $Full
+          Compress-Archive -Path pkg-slim/* -DestinationPath $Slim
+          Get-ChildItem artifacts | Format-Table Name, Length
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ffforge-${{ matrix.target }}
+          path: artifacts/*
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag || github.ref_name }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          ls -lh dist
+          cat > notes.md <<'EOF'
+          FFForge 本地压缩工具（视频 / PPT / 图片 / 音频），
+          所有处理都在本机完成。
+
+          ## 两个版本
+
+          - **完整版（文件名含 `full`）**：已内置静态 ffmpeg，安装后开箱即用。
+          - **精简版（文件名含 `slim`）**：不内置 ffmpeg，体积小；
+            需要系统已安装 ffmpeg，或设置环境变量 `FFFORGE_FFMPEG`
+            指向 ffmpeg 可执行文件。
+
+          ## 各平台产物
+
+          | 平台 | 文件 |
+          | --- | --- |
+          | Linux x64 | `.deb`、`.rpm`、`.AppImage` |
+          | Windows x64 | `.msi`、`-setup.exe`、`portable.zip` |
+          | macOS Apple Silicon | `.dmg`（arm64） |
+          | macOS Intel | `.dmg`（x64） |
+
+          ## 说明
+
+          - 支持：视频（mp4/mov/mkv/avi/webm 等）、PPTX/PPTM（重压内嵌媒体）、
+            图片（jpg/png/webp 等）、音频（mp3/wav/flac/m4a 等）。
+          - macOS 构建未签名，首次打开需右键 → 打开，或执行
+            `xattr -dr com.apple.quarantine /Applications/FFForge.app`。
+          - Windows 安装包未签名，SmartScreen 可能提示，选择「仍要运行」即可。
+          - 完整版内置的 ffmpeg 来自
+            [ffmpeg-static](https://github.com/eugeneware/ffmpeg-static)
+            （GPL 许可）；FFForge 本身以 GPL-3.0-or-later 发布。
+          EOF
+          if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/* --clobber --repo "$REPO"
+          else
+            gh release create "$TAG" dist/* \
+              --repo "$REPO" --verify-tag \
+              --title "FFForge $TAG" --notes-file notes.md
+          fi

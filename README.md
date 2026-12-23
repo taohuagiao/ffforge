@@ -30,18 +30,31 @@
 
 应用调用外部的 `ffmpeg`（图片、视频、音频以及 PPTX 内嵌媒体都需要它）。
 
+- **完整版**安装包已内置 ffmpeg，开箱即用。
+- **精简版**不内置 ffmpeg，需要系统安装或通过下面的查找顺序找到它。
+
 查找顺序：
 
 1. 环境变量 `FFFORGE_FFMPEG`（以及 `FFFORGE_FFPROBE`）指向的可执行文件
-2. 应用可执行文件同目录 / 同目录 `bin/` / `resources/` / `resources/bin/`
-3. macOS：`Contents/Resources/`、`Contents/Resources/bin/`
-4. 系统 `PATH`
+2. 内置资源目录（完整版安装包里的 ffmpeg）
+3. 应用可执行文件同目录 / 同目录 `bin/` / `resources/` / `resources/bin/`
+4. macOS：`Contents/Resources/`、`Contents/Resources/bin/`
+5. 系统 `PATH`
 
 各平台准备：
 
 - **Linux**：`sudo dnf install ffmpeg` 或 `sudo apt install ffmpeg`（需要带 libx264 的完整版 ffmpeg）。
 - **macOS**：`brew install ffmpeg`，或把 `ffmpeg` 放到 `FFForge.app/Contents/Resources/`。
 - **Windows**：把 `ffmpeg.exe`（和 `ffprobe.exe`）放到 `FFForge.exe` 同目录，或加入 PATH。
+
+## 下载
+
+GitHub Releases 提供各平台安装包，每个平台都有两个版本：
+
+- **完整版**（文件名含 `full`）：内置静态 ffmpeg，开箱即用。
+- **精简版**（文件名含 `slim`）：不内置 ffmpeg，需要系统已有 ffmpeg 或设置 `FFFORGE_FFMPEG`。
+
+平台覆盖：Linux x64（deb / rpm / AppImage）、Windows x64（msi / setup.exe / portable.zip）、macOS Apple Silicon 与 Intel（dmg）。
 
 ## 开发与构建
 
@@ -89,6 +102,7 @@ src-tauri/
   tauri.conf.json        窗口、打包配置
   capabilities/          权限声明（dialog 打开文件）
   icons/                 各平台图标（由根目录 app-icon.png 经 `npx tauri icon` 生成）
+.github/workflows/       GitHub Actions 全平台发布流水线（release.yml）
 app-icon.png             应用图标源文件
 ```
 
