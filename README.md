@@ -82,6 +82,7 @@ cargo test --lib
 
 ```text
 src/                     前端静态页面（index.html / styles.css / main.js，无打包步骤）
+src/fonts/               内置 IBM Plex Sans / Mono 字体（SIL OFL 1.1，见 OFL.txt）
 src-tauri/
   src/lib.rs             压缩引擎与 Tauri 命令（check_env / inspect_files / compress_file / reveal）
   src/main.rs            桌面入口

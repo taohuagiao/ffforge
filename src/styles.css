@@ -1,42 +1,67 @@
+@font-face {
+  font-family: "IBM Plex Sans";
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url("fonts/plex-sans-latin.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "IBM Plex Mono";
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url("fonts/plex-mono-500.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "IBM Plex Mono";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("fonts/plex-mono-600.woff2") format("woff2");
+}
+
 :root {
   color-scheme: light dark;
-  --bg: #f2f1ec;
-  --bg-glow: rgba(31, 122, 92, 0.09);
+  --bg: #e8edf0;
+  --bg-glow: rgba(194, 74, 23, 0.1);
   --panel: #ffffff;
-  --panel-soft: #f7f7f3;
-  --ink: #1b1f1c;
-  --muted: #6c736b;
-  --line: rgba(27, 31, 28, 0.1);
-  --line-strong: rgba(27, 31, 28, 0.2);
-  --accent: #1f7a5c;
-  --accent-hover: #19654c;
+  --panel-soft: #f2f5f6;
+  --ink: #13181c;
+  --muted: #5b666e;
+  --line: rgba(19, 24, 28, 0.1);
+  --line-strong: rgba(19, 24, 28, 0.22);
+  --accent: #c24a17;
+  --accent-hover: #a63f12;
   --accent-ink: #ffffff;
-  --accent-soft: rgba(31, 122, 92, 0.1);
-  --danger: #b3402f;
-  --warn: #9a6415;
-  --warn-soft: rgba(154, 100, 21, 0.12);
-  --shadow: 0 1px 2px rgba(20, 24, 21, 0.04), 0 8px 24px -12px rgba(20, 24, 21, 0.12);
+  --accent-soft: rgba(194, 74, 23, 0.1);
+  --danger: #b3261e;
+  --warn: #8a5a0c;
+  --warn-soft: rgba(138, 90, 12, 0.12);
+  --shadow: 0 1px 2px rgba(15, 20, 24, 0.05), 0 8px 24px -12px rgba(15, 20, 24, 0.14);
   --radius: 16px;
-  --font: "Inter", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font: "IBM Plex Sans", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", "Cascadia Mono", Consolas, monospace;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #131614;
-    --bg-glow: rgba(75, 176, 140, 0.1);
-    --panel: #1c201d;
-    --panel-soft: #222724;
-    --ink: #eef1ec;
-    --muted: #98a298;
-    --line: rgba(238, 241, 236, 0.1);
-    --line-strong: rgba(238, 241, 236, 0.22);
-    --accent: #4bb08c;
-    --accent-hover: #5cc09c;
-    --accent-ink: #0b1511;
-    --accent-soft: rgba(75, 176, 140, 0.14);
-    --danger: #e07a66;
-    --warn: #d4a04a;
-    --warn-soft: rgba(212, 160, 74, 0.14);
+    --bg: #0f1215;
+    --bg-glow: rgba(255, 122, 61, 0.09);
+    --panel: #181c20;
+    --panel-soft: #1e2328;
+    --ink: #eef1f3;
+    --muted: #97a2aa;
+    --line: rgba(238, 241, 243, 0.1);
+    --line-strong: rgba(238, 241, 243, 0.22);
+    --accent: #ff7a3d;
+    --accent-hover: #ff8f5a;
+    --accent-ink: #1b0d06;
+    --accent-soft: rgba(255, 122, 61, 0.14);
+    --danger: #e37a6d;
+    --warn: #d9a24a;
+    --warn-soft: rgba(217, 162, 74, 0.14);
     --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 10px 30px -14px rgba(0, 0, 0, 0.55);
   }
 }
@@ -447,23 +472,23 @@ main {
 }
 
 .kind-icon[data-kind="video"] {
-  background: rgba(59, 118, 196, 0.12);
-  color: #3b76c4;
+  background: rgba(47, 111, 208, 0.12);
+  color: #2f6fd0;
 }
 
 .kind-icon[data-kind="image"] {
-  background: var(--accent-soft);
-  color: var(--accent);
+  background: rgba(14, 118, 104, 0.12);
+  color: #0e7668;
 }
 
 .kind-icon[data-kind="audio"] {
-  background: rgba(150, 92, 184, 0.13);
-  color: #965cb8;
+  background: rgba(122, 79, 194, 0.12);
+  color: #7a4fc2;
 }
 
 .kind-icon[data-kind="pptx"] {
-  background: rgba(210, 122, 44, 0.14);
-  color: #c26a1e;
+  background: var(--accent-soft);
+  color: var(--accent);
 }
 
 .kind-icon[data-kind="unsupported"] {
@@ -475,11 +500,14 @@ main {
   .kind-icon[data-kind="video"] {
     color: #7fb0ec;
   }
+  .kind-icon[data-kind="image"] {
+    color: #58c2b2;
+  }
   .kind-icon[data-kind="audio"] {
-    color: #c08ee0;
+    color: #c3a0ef;
   }
   .kind-icon[data-kind="pptx"] {
-    color: #e79a55;
+    color: #ff9156;
   }
 }
 
@@ -519,6 +547,14 @@ main {
   font-size: 12.5px;
   color: var(--muted);
   min-height: 19px;
+}
+
+.orig-size,
+.new-size,
+.save-badge,
+.summary-main,
+.queue-count {
+  font-family: var(--mono);
 }
 
 .row-meta .arrow {
