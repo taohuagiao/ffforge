@@ -20,7 +20,7 @@ while IFS= read -r -d '' f; do
   esac
   cp "$f" "artifacts/${prefix}${ext}"
 done < <(
-  find "$bundle_dir" -type f \
+  find "$bundle_dir" -type f -name 'FFForge*' \
     \( -name '*.deb' -o -name '*.rpm' -o -name '*.AppImage' \
        -o -name '*.msi' -o -name '*.exe' -o -name '*.dmg' \) -print0
 )
