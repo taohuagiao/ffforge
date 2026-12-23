@@ -54,7 +54,7 @@ GitHub Releases 提供各平台安装包，每个平台都有两个版本：
 - **完整版**（文件名含 `full`）：内置静态 ffmpeg，开箱即用。
 - **精简版**（文件名含 `slim`）：不内置 ffmpeg，需要系统已有 ffmpeg 或设置 `FFFORGE_FFMPEG`。
 
-平台覆盖：Linux x64（deb / rpm / AppImage）、Windows x64（msi / setup.exe / portable.zip）、macOS Apple Silicon 与 Intel（dmg）。
+平台覆盖：Linux x64（deb / rpm / AppImage）、Windows x64（msi / setup.exe / portable.zip）、macOS Universal（Apple Silicon + Intel，dmg）。
 
 ## 开发与构建
 

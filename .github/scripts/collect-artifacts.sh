@@ -3,6 +3,7 @@ set -euo pipefail
 
 variant="$1"
 target="$2"
+bundle_dir="${3:-src-tauri/target/release/bundle}"
 version=$(node -p "require('./src-tauri/tauri.conf.json').version")
 prefix="FFForge-${version}-${variant}-${target}"
 
@@ -19,7 +20,7 @@ while IFS= read -r -d '' f; do
   esac
   cp "$f" "artifacts/${prefix}${ext}"
 done < <(
-  find src-tauri/target/release/bundle -type f \
+  find "$bundle_dir" -type f \
     \( -name '*.deb' -o -name '*.rpm' -o -name '*.AppImage' \
        -o -name '*.msi' -o -name '*.exe' -o -name '*.dmg' \) -print0
 )

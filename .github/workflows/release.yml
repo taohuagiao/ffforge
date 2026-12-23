@@ -24,26 +24,35 @@ jobs:
           - os: ubuntu-22.04
             target: linux-x64
             bundles: deb,rpm,appimage
+            bundle_dir: src-tauri/target/release/bundle
+            tauri_args: ""
           - os: windows-latest
             target: windows-x64
             bundles: msi,nsis
-          - os: macos-15
-            target: macos-arm64
-            bundles: app,dmg
+            bundle_dir: src-tauri/target/release/bundle
+            tauri_args: ""
           - os: macos-15-intel
-            target: macos-x64
+            target: macos-universal
             bundles: app,dmg
+            bundle_dir: >-
+              src-tauri/target/universal-apple-darwin/release/bundle
+            tauri_args: --target universal-apple-darwin
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           ref: ${{ inputs.tag || github.ref }}
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
 
       - uses: dtolnay/rust-toolchain@stable
+
+      - name: Add macOS Rust targets
+        if: runner.os == 'macOS'
+        run: |
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin
 
       - uses: Swatinem/rust-cache@v2
         with:
@@ -66,10 +75,15 @@ jobs:
 
       - name: Prepare bundled ffmpeg
         shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          BIN=$(node -p 'require("ffmpeg-static").replace(/\\/g, "/")')
+          BIN=$(node -p 'require("ffmpeg-static")')
           echo "ffmpeg-static: $BIN"
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            BIN=$(cygpath -u "$BIN")
+          fi
           mkdir -p src-tauri/resources
           if [ "$RUNNER_OS" = "Windows" ]; then
             cp "$BIN" src-tauri/resources/ffmpeg.exe
@@ -85,29 +99,48 @@ jobs:
           {"bundle":{"resources":{"resources/ffmpeg":"ffmpeg"}}}
           JSON
           fi
+          if [ "$RUNNER_OS" = "macOS" ]; then
+            TAG=$(gh api \
+              repos/eugeneware/ffmpeg-static/releases/latest \
+              --jq .tag_name)
+            URL="https://github.com/eugeneware/ffmpeg-static/releases"
+            URL="$URL/download/$TAG/ffmpeg-darwin-arm64"
+            curl -fsSL -o /tmp/ffmpeg-arm64 "$URL"
+            chmod +x /tmp/ffmpeg-arm64
+            lipo -create src-tauri/resources/ffmpeg /tmp/ffmpeg-arm64 \
+              -output src-tauri/resources/ffmpeg-universal
+            mv src-tauri/resources/ffmpeg-universal \
+              src-tauri/resources/ffmpeg
+            lipo -info src-tauri/resources/ffmpeg
+          fi
           "$FF" -version | head -n 1
 
       - name: Build slim bundle
-        run: npx tauri build --bundles ${{ matrix.bundles }}
+        run: >
+          npx tauri build --bundles ${{ matrix.bundles }}
+          ${{ matrix.tauri_args }}
 
       - name: Collect slim artifacts
         run: |
           bash .github/scripts/collect-artifacts.sh \
-            slim ${{ matrix.target }}
+            slim ${{ matrix.target }} ${{ matrix.bundle_dir }}
 
       - name: Clear slim bundles
         shell: bash
-        run: rm -rf src-tauri/target/release/bundle
+        run: |
+          rm -rf src-tauri/target/release/bundle \
+            src-tauri/target/universal-apple-darwin/release/bundle
 
       - name: Build full bundle (bundled ffmpeg)
         run: >
           npx tauri build --bundles ${{ matrix.bundles }}
+          ${{ matrix.tauri_args }}
           --config src-tauri/tauri.full.conf.json
 
       - name: Collect full artifacts
         run: |
           bash .github/scripts/collect-artifacts.sh \
-            full ${{ matrix.target }}
+            full ${{ matrix.target }} ${{ matrix.bundle_dir }}
 
       - name: Add Windows portable zips
         if: runner.os == 'Windows'
@@ -124,7 +157,7 @@ jobs:
           Compress-Archive -Path pkg-slim/* -DestinationPath $Slim
           Get-ChildItem artifacts | Format-Table Name, Length
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
           name: ffforge-${{ matrix.target }}
           path: artifacts/*
@@ -134,7 +167,7 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v5
         with:
           path: dist
           merge-multiple: true
@@ -164,8 +197,7 @@ jobs:
           | --- | --- |
           | Linux x64 | `.deb`、`.rpm`、`.AppImage` |
           | Windows x64 | `.msi`、`-setup.exe`、`portable.zip` |
-          | macOS Apple Silicon | `.dmg`（arm64） |
-          | macOS Intel | `.dmg`（x64） |
+          | macOS Universal | `.dmg`（Apple Silicon + Intel） |
 
           ## 说明
 
