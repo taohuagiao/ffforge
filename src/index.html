@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>FFForge</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <div class="app">
+      <header class="topbar">
+        <div class="brand">
+          <div class="logo" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 3v6m0 0 2.5-2.5M12 9 9.5 6.5" />
+              <path d="M4 12.5 6.5 15 4 17.5M20 12.5 17.5 15 20 17.5" />
+              <path d="M12 15v6m0 0 2.5-2.5M12 21l-2.5-2.5" />
+            </svg>
+          </div>
+          <div>
+            <h1>FFForge</h1>
+            <p class="tagline">视频 · PPT · 图片 · 音频，本地压缩</p>
+          </div>
+        </div>
+        <div id="env-chip" class="chip" aria-live="polite">
+          <span class="dot"></span>
+          <span id="env-text">正在检查 ffmpeg…</span>
+        </div>
+      </header>
+
+      <main>
+        <section id="dropzone" class="dropzone" tabindex="0" role="button" aria-label="选择要压缩的文件">
+          <div class="dz-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 16V5m0 0-4 4m4-4 4 4" />
+              <path d="M4 15v2.5A2.5 2.5 0 0 0 6.5 20h11a2.5 2.5 0 0 0 2.5-2.5V15" />
+            </svg>
+          </div>
+          <div class="dz-text">
+            <p class="dz-title">拖入文件，或 <span class="link">点击选择</span></p>
+            <p class="dz-sub">可一次添加多个文件，处理在本机完成，不上传</p>
+            <div class="dz-types">
+              <span class="type-tag">视频 mp4/mov/mkv/avi…</span>
+              <span class="type-tag">PPTX</span>
+              <span class="type-tag">图片 jpg/png/webp…</span>
+              <span class="type-tag">音频 mp3/m4a/wav…</span>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel level-panel">
+          <div class="level-label">
+            <span class="eyebrow">压缩强度</span>
+            <span id="level-desc" class="level-desc">均衡画质与体积，日常推荐</span>
+          </div>
+          <div class="segmented" role="radiogroup" aria-label="压缩强度">
+            <button type="button" role="radio" data-level="light" aria-checked="false">轻度</button>
+            <button type="button" role="radio" data-level="standard" aria-checked="true" class="active">标准</button>
+            <button type="button" role="radio" data-level="strong" aria-checked="false">强力</button>
+          </div>
+        </section>
+
+        <section class="panel queue-panel">
+          <div class="queue-head">
+            <span class="eyebrow">文件队列</span>
+            <span id="queue-count" class="muted">0 个文件</span>
+          </div>
+          <div id="empty" class="empty">还没有文件，先添加一些吧</div>
+          <ul id="list" class="list"></ul>
+        </section>
+      </main>
+
+      <footer class="footer">
+        <div class="summary">
+          <span id="summary-main" class="summary-main">等待添加文件</span>
+          <span id="summary-save" class="save-badge" hidden></span>
+        </div>
+        <div class="actions">
+          <button id="clear-btn" class="btn ghost" type="button" disabled>清空</button>
+          <button id="run-btn" class="btn primary" type="button" disabled>开始压缩</button>
+        </div>
+      </footer>
+    </div>
+
+    <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+    <template id="icon-video">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m10 9 5 3-5 3z"/></svg>
+    </template>
+    <template id="icon-image">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="m21 15-4.5-4.5L7 20"/></svg>
+    </template>
+    <template id="icon-audio">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/></svg>
+    </template>
+    <template id="icon-pptx">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4M8 8h5v5H8z"/></svg>
+    </template>
+    <template id="icon-unsupported">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v5m0 3h.01"/></svg>
+    </template>
+    <template id="icon-reveal">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+    </template>
+    <template id="icon-remove">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m6 6 12 12M18 6 6 18"/></svg>
+    </template>
+
+    <script src="main.js"></script>
+  </body>
+</html>

@@ -1,22 +1,22 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "ffforge",
+  "productName": "FFForge",
   "version": "0.1.0",
-  "identifier": "cn.ffforge.app",
+  "identifier": "com.taohua.ffforge",
   "build": {
-    "beforeDevCommand": "pnpm dev",
-    "devUrl": "http://localhost:1420",
-    "beforeBuildCommand": "pnpm build",
-    "frontendDist": "../dist"
+    "frontendDist": "../src"
   },
   "app": {
+    "withGlobalTauri": true,
     "windows": [
       {
-        "title": "FFForge — FFmpeg 转码工具",
-        "width": 960,
-        "height": 680,
-        "minWidth": 760,
-        "minHeight": 520
+        "label": "main",
+        "title": "FFForge",
+        "width": 980,
+        "height": 740,
+        "minWidth": 720,
+        "minHeight": 560,
+        "dragDropEnabled": true
       }
     ],
     "security": {
@@ -26,10 +26,9 @@
   "bundle": {
     "active": true,
     "targets": "all",
-    "externalBin": [
-      "binaries/ffmpeg",
-      "binaries/ffprobe"
-    ],
+    "category": "Utility",
+    "shortDescription": "本地压缩视频、PPT、图片、音频",
+    "longDescription": "完全本地运行的文件压缩工具，支持视频、PPTX、图片、音频，调用 ffmpeg 处理，不上传任何数据。",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",

@@ -1,70 +1,102 @@
-# FFForge — FFmpeg 图形界面转码工具
+# FFForge
 
-跨桌面平台的 FFmpeg GUI：选文件 → 选参数 → 转码 → 实时进度 → 可取消。
+一个本地运行的跨平台桌面应用（Tauri 2 + Rust），用来压缩**视频、PPT、图片、音频**。所有处理都在本机完成，不上传任何文件。
 
-技术选型依据见 [docs/ffmpeg-gui-tech-stack.md](docs/ffmpeg-gui-tech-stack.md)。
-开源（GPL-3.0-or-later），随包分发 FFmpeg **GPL 构建**（无 nonfree 组件）。
+## 支持格式
 
-## 开发环境要求
+| 类型 | 输入 | 输出 |
+| --- | --- | --- |
+| 视频 | mp4 / mov / mkv / avi / webm / flv / wmv / m4v / ts / mpg / mpeg | mp4（H.264 + AAC，faststart） |
+| PPT | pptx / pptm | 原地保留结构，只重压 `ppt/media/` 里的图片、视频、音频 |
+| 图片 | jpg / jpeg / png / webp / bmp / tif / tiff | 带透明通道的 PNG 保留 PNG，其余转 JPG；WebP 输出 WebP |
+| 音频 | mp3 / wav / flac / m4a / aac / ogg / opus / wma | mp3 输出 mp3，其余输出 m4a（AAC） |
 
-- Rust 1.77+（rustup，MSVC 工具链）
-- Node 22 LTS + pnpm
-- Windows：Visual Studio C++ 生成工具（MSVC）+ WebView2 运行时
+不支持：旧版 `.ppt`（请先另存为 `.pptx`）、`.gif`（动图压缩会丢失帧）。
 
-## 运行
+## 压缩强度
+
+| 档位 | 视频 CRF / 最大分辨率 | 音频码率 | 图片质量 / 最大边长 |
+| --- | --- | --- | --- |
+| 轻度 | 20 / 3840 | 160k | JPEG q=2 / 2560 |
+| 标准（默认） | 26 / 1920 | 128k | JPEG q=4 / 1920 |
+| 强力 | 30 / 1280 | 96k | JPEG q=7 / 1280 |
+
+- 输出文件写在原文件同目录：`原名_compressed.扩展名`；重名自动加序号，**不会覆盖原文件**。
+- 压缩后如果没有变小，会删除输出并提示「已接近最优，保留原文件」。
+- PPTX 内嵌媒体逐项比较，只有变小才替换，不会让 PPT 变大。
+- 队列最多同时处理 2 个文件。
+
+## 依赖
+
+应用调用外部的 `ffmpeg`（图片、视频、音频以及 PPTX 内嵌媒体都需要它）。
+
+查找顺序：
+
+1. 环境变量 `FFFORGE_FFMPEG`（以及 `FFFORGE_FFPROBE`）指向的可执行文件
+2. 应用可执行文件同目录 / 同目录 `bin/` / `resources/` / `resources/bin/`
+3. macOS：`Contents/Resources/`、`Contents/Resources/bin/`
+4. 系统 `PATH`
+
+各平台准备：
+
+- **Linux**：`sudo dnf install ffmpeg` 或 `sudo apt install ffmpeg`（需要带 libx264 的完整版 ffmpeg）。
+- **macOS**：`brew install ffmpeg`，或把 `ffmpeg` 放到 `FFForge.app/Contents/Resources/`。
+- **Windows**：把 `ffmpeg.exe`（和 `ffprobe.exe`）放到 `FFForge.exe` 同目录，或加入 PATH。
+
+## 开发与构建
 
 ```bash
-pnpm install
-pnpm tauri dev
+# 前端依赖
+npm install
+
+# 开发模式
+npm run tauri dev
+
+# 发布构建（Linux 可加 --bundles deb 只打 deb 包）
+npm run tauri build
 ```
 
-## 构建
+Linux 系统依赖（Fedora）：
 
 ```bash
-pnpm tauri build
+sudo dnf install gcc-c++ webkit2gtk4.1-devel gtk3-devel librsvg2-devel libappindicator-gtk3-devel
 ```
 
-产物在 `src-tauri/target/release/bundle/`；ffmpeg/ffprobe 以 sidecar 方式
-随包分发（`src-tauri/binaries/`，target triple 后缀已按 Tauri 约定命名）。
+Rust 工具链：`rustup`（stable）。
 
-## 更新内置 FFmpeg
+其他平台需要对应的 Tauri 前置依赖：
 
-```powershell
-powershell -ExecutionPolicy Bypass -File scripts/fetch-ffmpeg.ps1
+- macOS：Xcode Command Line Tools
+- Windows：MSVC 生成工具 + WebView2 Runtime
+
+## 测试
+
+```bash
+cd src-tauri
+cargo test --lib
 ```
 
-脚本会下载 BtbN GPL 构建、校验不含 nonfree 组件、写入
-`src-tauri/binaries/FFMPEG-BUILD-INFO.txt`（GPL 合规记录）。
+测试会用本机 ffmpeg 现场生成样片，真实跑一遍视频、音频、图片、PPTX 的压缩流程。
 
-## 结构
+## 项目结构
 
-```
-src/                     # Vue 3 前端
-├── lib/ipc.ts           # IPC 契约层：类型 + invoke/listen 封装
-├── lib/presets.ts       # 转码预设与输出路径推导
-├── stores/jobs.ts       # 任务队列状态（单个 reactive store）
-├── components/          # 预设选择 / 添加文件 / 任务行
-└── App.vue
+```text
+src/                     前端静态页面（index.html / styles.css / main.js，无打包步骤）
 src-tauri/
-├── binaries/            # ffmpeg / ffprobe sidecar + 构建信息记录
-├── capabilities/        # Tauri 2 权限配置
-└── src/
-    ├── ffmpeg.rs        # spawn、-progress 解析、100ms 节流、取消
-    ├── probe.rs         # ffprobe 元数据探测
-    └── binaries.rs      # sidecar 路径解析 + CREATE_NO_WINDOW
+  src/lib.rs             压缩引擎与 Tauri 命令（check_env / inspect_files / compress_file / reveal）
+  src/main.rs            桌面入口
+  tauri.conf.json        窗口、打包配置
+  capabilities/          权限声明（dialog 打开文件）
+  icons/                 各平台图标（由根目录 app-icon.png 经 `npx tauri icon` 生成）
+app-icon.png             应用图标源文件
 ```
 
-## IPC 契约
+## 许可证
 
-命令：`probe` / `start_job` / `cancel_job`；
-事件：`progress`（100ms 节流）/ `job-log` / `job-error` / `job-finished`。
-字段 camelCase，与 Rust 侧 `#[serde(rename_all = "camelCase")]` 对齐。
-详见 `src/lib/ipc.ts` 与 `docs/ffmpeg-gui-tech-stack.md` 第六节。
+[GPL-3.0-or-later](LICENSE)
 
-## 合规
+## 已知限制
 
-- `LICENSE`：GPL-3.0-or-later
-- `THIRD-PARTY-NOTICES.md`：FFmpeg 版本、来源、许可证与兼容性说明
-- `src-tauri/binaries/FFMPEG-BUILD-INFO.txt`：构建配置 + SHA256
-
-红线：禁止分发含 nonfree 组件（如 libfdk_aac）的 FFmpeg 构建。
+- PPTX 只压缩内嵌媒体，不改动幻灯片 XML / 版式 / 动画；带密码或损坏的 PPTX 会报错。
+- 图片转码依赖 ffmpeg 的 mjpeg / png / webp 编码器。
+- 无 GPU 硬件编码，统一使用 libx264 CPU 编码，速度较慢但兼容性最好。
