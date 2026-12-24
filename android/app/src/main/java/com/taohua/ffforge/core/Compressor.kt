@@ -74,14 +74,16 @@ object Compressor {
     ): CompressOutcome {
         onProgress(null)
         val (outExt, message) = when (item.extension) {
-            "jpg", "jpeg" -> "jpg" to "图片已压缩"
+            "jpg", "jpeg", "jfif" -> "jpg" to "图片已压缩"
             "png" -> if (Ffmpeg.hasAlpha(input)) {
                 "png" to "PNG 已压缩"
             } else {
                 "jpg" to "PNG 已转为 JPG"
             }
             "webp" -> "webp" to "图片已压缩"
-            "bmp", "tif", "tiff" -> "jpg" to "图片已转为 JPG"
+            "gif" -> "gif" to "GIF 已压缩"
+            "bmp", "tif", "tiff", "avif", "ico", "apng", "psd" ->
+                "jpg" to "图片已转为 JPG"
             else -> throw ProcessFailure(unsupportedMessage(item.name))
         }
         val output = File(workDir, "out.$outExt")
@@ -89,6 +91,7 @@ object Compressor {
             "jpg" -> Ffmpeg.imageJpegArgs(input, output, level, level.imgMax)
             "png" -> Ffmpeg.imagePngArgs(input, output, level.imgMax)
             "webp" -> Ffmpeg.imageWebpArgs(input, output, level, level.imgMax)
+            "gif" -> Ffmpeg.imageGifArgs(input, output, level.imgMax)
             else -> error("unreachable image output")
         }
         Ffmpeg.run(args)

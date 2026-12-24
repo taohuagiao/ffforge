@@ -6,12 +6,12 @@
 
 | 类型 | 输入 | 输出 |
 | --- | --- | --- |
-| 视频 | mp4 / mov / mkv / avi / webm / flv / wmv / m4v / ts / mpg / mpeg | mp4（H.264 + AAC，faststart） |
+| 视频 | mp4 / mov / mkv / avi / webm / flv / wmv / m4v / ts / mpg / mpeg / mts / m2ts / vob / 3gp / 3g2 / rm / rmvb / ogv / asf / f4v / divx / mxf / dv / m2v / mpv / mpe | mp4（H.264 + AAC，faststart） |
 | PPT | pptx / pptm | 原地保留结构，只重压 `ppt/media/` 里的图片、视频、音频 |
-| 图片 | jpg / jpeg / png / webp / bmp / tif / tiff | 带透明通道的 PNG 保留 PNG，其余转 JPG；WebP 输出 WebP |
-| 音频 | mp3 / wav / flac / m4a / aac / ogg / opus / wma | mp3 输出 mp3，其余输出 m4a（AAC） |
+| 图片 | jpg / jpeg / jfif / png / webp / bmp / tif / tiff / avif / ico / apng / psd / gif | 带透明通道的 PNG 保留 PNG，WebP 输出 WebP，GIF 输出 GIF（保留动画），其余转 JPG |
+| 音频 | mp3 / wav / flac / m4a / aac / ogg / opus / wma / aiff / aif / amr / ape / wv / mka / caf / alac / m4b / m4r / oga | mp3 输出 mp3，其余输出 m4a（AAC） |
 
-不支持：旧版 `.ppt`（请先另存为 `.pptx`）、`.gif`（动图压缩会丢失帧）。
+不支持：旧版 `.ppt`（请先另存为 `.pptx`）；GIF 会按图片档位缩放后重新编码并保留动画。
 
 ## 压缩强度
 

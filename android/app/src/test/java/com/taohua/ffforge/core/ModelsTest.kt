@@ -23,7 +23,6 @@ class ModelsTest {
     @Test
     fun unsupportedMessagesExplainWhy() {
         assertEquals("旧版 .ppt 不支持，请先另存为 .pptx", unsupportedMessage("old.ppt"))
-        assertEquals("GIF 动图暂不支持", unsupportedMessage("anim.gif"))
         assertEquals("无法识别文件类型", unsupportedMessage("noext"))
         assertEquals("暂不支持 .zip 文件", unsupportedMessage("archive.zip"))
     }

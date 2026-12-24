@@ -16,6 +16,24 @@ const KIND_LABEL = {
   unsupported: "不支持",
 };
 
+const EXT_GROUPS = {
+  video: [
+    "mp4", "mov", "mkv", "avi", "webm", "flv", "wmv", "m4v", "ts", "mpg",
+    "mpeg", "mts", "m2ts", "vob", "3gp", "3g2", "rm", "rmvb", "ogv", "asf",
+    "f4v", "divx", "mxf", "dv", "m2v", "mpv", "mpe",
+  ],
+  image: [
+    "jpg", "jpeg", "png", "webp", "bmp", "tif", "tiff", "jfif", "avif", "ico",
+    "apng", "psd", "gif",
+  ],
+  audio: [
+    "mp3", "wav", "flac", "m4a", "aac", "ogg", "opus", "wma", "aiff", "aif",
+    "amr", "ape", "wv", "mka", "caf", "alac", "m4b", "m4r", "oga",
+  ],
+  pptx: ["pptx", "pptm"],
+};
+const SUPPORTED_EXTS = Object.values(EXT_GROUPS).flat();
+
 const state = {
   items: [],
   level: "standard",
@@ -145,12 +163,7 @@ async function pickFiles() {
       filters: [
         {
           name: "支持的媒体文件",
-          extensions: [
-            "mp4", "mov", "mkv", "avi", "webm", "flv", "wmv", "m4v", "ts", "mpg", "mpeg",
-            "pptx", "pptm",
-            "jpg", "jpeg", "png", "webp", "bmp", "tif", "tiff",
-            "mp3", "wav", "flac", "m4a", "aac", "ogg", "opus", "wma",
-          ],
+          extensions: SUPPORTED_EXTS,
         },
         { name: "所有文件", extensions: ["*"] },
       ],
@@ -467,13 +480,7 @@ function demoPaths() {
 
 function mockKind(name) {
   const ext = extOf(name);
-  const groups = {
-    video: ["mp4", "mov", "mkv", "avi", "webm", "flv", "wmv", "m4v", "ts", "mpg", "mpeg"],
-    image: ["jpg", "jpeg", "png", "webp", "bmp", "tif", "tiff"],
-    audio: ["mp3", "wav", "flac", "m4a", "aac", "ogg", "opus", "wma"],
-    pptx: ["pptx", "pptm"],
-  };
-  for (const [kind, exts] of Object.entries(groups)) {
+  for (const [kind, exts] of Object.entries(EXT_GROUPS)) {
     if (exts.includes(ext)) return kind;
   }
   return "unsupported";

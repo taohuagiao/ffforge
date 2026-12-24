@@ -106,10 +106,18 @@ data class CompressOutcome(
 )
 
 val VIDEO_EXTS = setOf(
-    "mp4", "mov", "mkv", "avi", "webm", "flv", "wmv", "m4v", "ts", "mpg", "mpeg",
+    "mp4", "mov", "mkv", "avi", "webm", "flv", "wmv", "m4v", "ts", "mpg",
+    "mpeg", "mts", "m2ts", "vob", "3gp", "3g2", "rm", "rmvb", "ogv", "asf",
+    "f4v", "divx", "mxf", "dv", "m2v", "mpv", "mpe",
 )
-val IMAGE_EXTS = setOf("jpg", "jpeg", "png", "webp", "bmp", "tif", "tiff")
-val AUDIO_EXTS = setOf("mp3", "wav", "flac", "m4a", "aac", "ogg", "opus", "wma")
+val IMAGE_EXTS = setOf(
+    "jpg", "jpeg", "png", "webp", "bmp", "tif", "tiff", "jfif", "avif", "ico",
+    "apng", "psd", "gif",
+)
+val AUDIO_EXTS = setOf(
+    "mp3", "wav", "flac", "m4a", "aac", "ogg", "opus", "wma", "aiff", "aif",
+    "amr", "ape", "wv", "mka", "caf", "alac", "m4b", "m4r", "oga",
+)
 val PPTX_EXTS = setOf("pptx", "pptm")
 
 fun extOf(name: String): String = name.substringAfterLast('.', "").lowercase()
@@ -129,7 +137,6 @@ fun unsupportedMessage(name: String): String {
     val ext = extOf(name)
     return when (ext) {
         "ppt" -> "旧版 .ppt 不支持，请先另存为 .pptx"
-        "gif" -> "GIF 动图暂不支持"
         "" -> "无法识别文件类型"
         else -> "暂不支持 .$ext 文件"
     }

@@ -8,10 +8,18 @@ use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
 const VIDEO_EXTS: &[&str] = &[
-    "mp4", "mov", "mkv", "avi", "webm", "flv", "wmv", "m4v", "ts", "mpg", "mpeg",
+    "mp4", "mov", "mkv", "avi", "webm", "flv", "wmv", "m4v", "ts", "mpg",
+    "mpeg", "mts", "m2ts", "vob", "3gp", "3g2", "rm", "rmvb", "ogv", "asf",
+    "f4v", "divx", "mxf", "dv", "m2v", "mpv", "mpe",
 ];
-const IMAGE_EXTS: &[&str] = &["jpg", "jpeg", "png", "webp", "bmp", "tif", "tiff"];
-const AUDIO_EXTS: &[&str] = &["mp3", "wav", "flac", "m4a", "aac", "ogg", "opus", "wma"];
+const IMAGE_EXTS: &[&str] = &[
+    "jpg", "jpeg", "png", "webp", "bmp", "tif", "tiff", "jfif", "avif", "ico",
+    "apng", "psd", "gif",
+];
+const AUDIO_EXTS: &[&str] = &[
+    "mp3", "wav", "flac", "m4a", "aac", "ogg", "opus", "wma", "aiff", "aif",
+    "amr", "ape", "wv", "mka", "caf", "alac", "m4b", "m4r", "oga",
+];
 
 #[derive(Serialize)]
 pub struct EnvInfo {
@@ -107,7 +115,6 @@ fn unsupported_msg(path: &Path) -> String {
     let ext = ext_of(path);
     match ext.as_str() {
         "ppt" => "旧版 .ppt 不支持，请先用 PowerPoint/WPS 另存为 .pptx".to_string(),
-        "gif" => "GIF 动图暂不支持".to_string(),
         "" => "无法识别文件类型".to_string(),
         other => format!("暂不支持的文件类型：.{other}"),
     }
@@ -381,6 +388,30 @@ fn run_image_webp(ffmpeg: &Path, input: &Path, output: &Path, lv: &Level, max_di
     run_ffmpeg(ffmpeg, &args)
 }
 
+fn run_image_gif(
+    ffmpeg: &Path,
+    input: &Path,
+    output: &Path,
+    max_dim: u32,
+) -> Result<(), String> {
+    let scale = scale_filter(max_dim, false);
+    let filter = format!(
+        "{scale},split[s0][s1];[s0]palettegen=max_colors=256[p];\
+         [s1][p]paletteuse=dither=bayer:bayer_scale=3"
+    );
+    let mut args = base_args(input);
+    args.extend([
+        "-vf".into(),
+        filter,
+        "-loop".into(),
+        "0".into(),
+        "-f".into(),
+        "gif".into(),
+        output.to_string_lossy().into(),
+    ]);
+    run_ffmpeg(ffmpeg, &args)
+}
+
 fn compress_image(
     ffmpeg: &Path,
     ffprobe: Option<&Path>,
@@ -389,7 +420,7 @@ fn compress_image(
 ) -> Result<(PathBuf, String), String> {
     let ext = ext_of(input);
     let (out_ext, msg) = match ext.as_str() {
-        "jpg" | "jpeg" => ("jpg", "图片已压缩"),
+        "jpg" | "jpeg" | "jfif" => ("jpg", "图片已压缩"),
         "png" => {
             if has_alpha(ffprobe, input) {
                 ("png", "PNG 已压缩")
@@ -398,7 +429,10 @@ fn compress_image(
             }
         }
         "webp" => ("webp", "图片已压缩"),
-        "bmp" | "tif" | "tiff" => ("jpg", "图片已转为 JPG"),
+        "gif" => ("gif", "GIF 已压缩"),
+        "bmp" | "tif" | "tiff" | "avif" | "ico" | "apng" | "psd" => {
+            ("jpg", "图片已转为 JPG")
+        }
         _ => return Err(unsupported_msg(input)),
     };
     let out = output_path(input, Some(out_ext));
@@ -406,6 +440,7 @@ fn compress_image(
         "jpg" => run_image_jpeg(ffmpeg, input, &out, lv, lv.img_max)?,
         "png" => run_image_png(ffmpeg, input, &out, lv.img_max)?,
         "webp" => run_image_webp(ffmpeg, input, &out, lv, lv.img_max)?,
+        "gif" => run_image_gif(ffmpeg, input, &out, lv.img_max)?,
         _ => unreachable!(),
     }
     Ok((out, msg.to_string()))
@@ -748,6 +783,43 @@ mod tests {
         let after = fs::metadata(&out).unwrap().len();
         assert!(after < before, "expected {after} < {before}");
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn animated_gif_shrinks() {
+        let dir = temp_dir("gif");
+        let input = dir.join("anim.gif");
+        run(&[
+            "-y", "-loglevel", "error", "-f", "lavfi", "-i",
+            "testsrc=size=1600x1200:duration=1:rate=5",
+            input.to_str().unwrap(),
+        ]);
+        let ff = ffmpeg();
+        let out = output_path(&input, Some("gif"));
+        run_image_gif(&ff, &input, &out, 400).unwrap();
+        let before = fs::metadata(&input).unwrap().len();
+        let after = fs::metadata(&out).unwrap().len();
+        assert!(after < before, "expected {after} < {before}");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn common_formats_are_recognized() {
+        for ext in [
+            "mts", "m2ts", "vob", "3gp", "rmvb", "ogv", "asf", "f4v", "mxf",
+        ] {
+            let p = PathBuf::from(format!("x.{ext}"));
+            assert_eq!(kind_of(&p), "video", "{ext}");
+        }
+        for ext in ["gif", "jfif", "avif", "ico", "apng", "psd"] {
+            let p = PathBuf::from(format!("x.{ext}"));
+            assert_eq!(kind_of(&p), "image", "{ext}");
+        }
+        for ext in ["aiff", "amr", "ape", "wv", "mka", "caf", "m4b", "oga"] {
+            let p = PathBuf::from(format!("x.{ext}"));
+            assert_eq!(kind_of(&p), "audio", "{ext}");
+        }
+        assert_eq!(kind_of(Path::new("x.ppt")), "unsupported");
     }
 
     #[test]

@@ -134,6 +134,24 @@ object Ffmpeg {
         return args
     }
 
+    fun imageGifArgs(
+        input: File,
+        output: File,
+        maxDim: Int,
+    ): List<String> {
+        val args = baseArgs(input)
+        args += listOf(
+            "-vf",
+            "${scaleFilter(maxDim, false)},split[s0][s1];" +
+                "[s0]palettegen=max_colors=256[p];" +
+                "[s1][p]paletteuse=dither=bayer:bayer_scale=3",
+            "-loop", "0",
+            "-f", "gif",
+            output.absolutePath,
+        )
+        return args
+    }
+
     suspend fun run(
         args: List<String>,
         durationMs: Double? = null,
