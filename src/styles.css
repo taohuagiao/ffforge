@@ -959,16 +959,7 @@ main {
 
 .update-progress.indeterminate .update-bar span {
   width: 35%;
-  animation: update-slide 1.2s ease-in-out infinite;
-}
-
-@keyframes update-slide {
-  from {
-    transform: translateX(-100%);
-  }
-  to {
-    transform: translateX(300%);
-  }
+  opacity: 0.55;
 }
 
 .update-progress-meta {
