@@ -1,7 +1,7 @@
 {
   "name": "ffforge",
   "private": true,
-  "version": "1.0.1",
+  "version": "1.1.0",
   "description": "全平台本地文件压缩工具：视频 / PPT / 图片 / 音频",
   "scripts": {
     "tauri": "tauri",
