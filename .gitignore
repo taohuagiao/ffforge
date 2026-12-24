@@ -7,3 +7,9 @@ dist/
 .impeccable/
 src-tauri/resources/
 src-tauri/tauri.full.conf.json
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/.kotlin/
+*.iml

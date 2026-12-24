@@ -165,8 +165,56 @@ jobs:
           path: artifacts/*
           if-no-files-found: error
 
+  android:
+    name: android
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: gradle
+
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: >-
+            platform-tools platforms;android-35 build-tools;35.0.0
+
+      - name: Run Android unit tests
+        working-directory: android
+        run: ./gradlew :app:testDebugUnitTest --no-daemon
+
+      - name: Build Android APKs
+        working-directory: android
+        run: ./gradlew :app:assembleRelease --no-daemon
+
+      - name: Collect Android APKs
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION=$(node -p \
+            'require("./src-tauri/tauri.conf.json").version')
+          mkdir -p artifacts
+          cp \
+            android/app/build/outputs/apk/release/app-arm64-v8a-release.apk \
+            "artifacts/FFForge-$VERSION-android-arm64-v8a.apk"
+          cp \
+            android/app/build/outputs/apk/release/app-x86_64-release.apk \
+            "artifacts/FFForge-$VERSION-android-x86_64.apk"
+          ls -lh artifacts
+
+      - uses: actions/upload-artifact@v5
+        with:
+          name: ffforge-android
+          path: artifacts/*
+          if-no-files-found: error
+
   publish:
-    needs: build
+    needs: [build, android]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v5
@@ -200,11 +248,16 @@ jobs:
           | Linux x64 | `.deb`、`.rpm`、`.AppImage` |
           | Windows x64 | `.msi`、`-setup.exe`、`portable.zip` |
           | macOS Universal | `.dmg`（Apple Silicon + Intel） |
+          | Android | `arm64-v8a`、`x86_64` 两个 `.apk` |
 
           ## 说明
 
           - 支持：视频（mp4/mov/mkv/avi/webm 等）、PPTX/PPTM（重压内嵌媒体）、
             图片（jpg/png/webp 等）、音频（mp3/wav/flac/m4a 等）。
+          - Android 版基于原生 Kotlin + Jetpack Compose + FFmpegKit
+            Full-GPL，已内置 FFmpeg；文件保存在「下载/FFForge」。
+            APK 使用测试签名，首次安装需允许「安装未知应用」；
+            若之前装过不同签名版本，需先卸载旧版再安装。
           - macOS 构建未签名，首次打开需右键 → 打开，或执行
             `xattr -dr com.apple.quarantine /Applications/FFForge.app`。
           - Windows 安装包未签名，SmartScreen 可能提示，选择「仍要运行」即可。

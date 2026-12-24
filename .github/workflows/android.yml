@@ -1,0 +1,46 @@
+name: Android CI
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "android/**"
+      - ".github/workflows/android.yml"
+  pull_request:
+    paths:
+      - "android/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: gradle
+
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: >-
+            platform-tools platforms;android-35 build-tools;35.0.0
+
+      - name: Unit tests, lint and release APKs
+        working-directory: android
+        run: >-
+          ./gradlew :app:testDebugUnitTest :app:lintDebug
+          :app:assembleRelease --no-daemon
+
+      - uses: actions/upload-artifact@v5
+        with:
+          name: ffforge-android
+          path: |
+            android/app/build/outputs/apk/release/app-arm64-v8a-release.apk
+            android/app/build/outputs/apk/release/app-x86_64-release.apk
+          if-no-files-found: error

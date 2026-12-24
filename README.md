@@ -1,6 +1,6 @@
 # FFForge
 
-一个本地运行的跨平台桌面应用（Tauri 2 + Rust），用来压缩**视频、PPT、图片、音频**。所有处理都在本机完成，不上传任何文件。
+一个本地运行的跨平台压缩工具，用来压缩**视频、PPT、图片、音频**。所有处理都在本机完成，不上传任何文件。桌面端使用 Tauri 2 + Rust，Android 端使用原生 Kotlin + Jetpack Compose + FFmpegKit。
 
 ## 支持格式
 
@@ -54,9 +54,17 @@ GitHub Releases 提供各平台安装包，每个平台都有两个版本：
 - **完整版**（文件名含 `full`）：内置静态 ffmpeg，开箱即用。
 - **精简版**（文件名含 `slim`）：不内置 ffmpeg，需要系统已有 ffmpeg 或设置 `FFFORGE_FFMPEG`。
 
-平台覆盖：Linux x64（deb / rpm / AppImage）、Windows x64（msi / setup.exe / portable.zip）、macOS Universal（Apple Silicon + Intel，dmg）。
+平台覆盖：Linux x64（deb / rpm / AppImage）、Windows x64（msi / setup.exe / portable.zip）、macOS Universal（Apple Silicon + Intel，dmg）、Android（arm64-v8a / x86_64，apk）。
+
+Android 版已内置 FFmpeg（`dev.ffmpegkit-maintained:ffmpeg-kit-full-gpl:8.1.9`），
+输出文件保存在系统「下载/FFForge」目录，压缩在后台前台服务中运行，
+可随时取消。APK 使用测试签名，更新时如果签名变化需要先卸载旧版；
+需要 Android 7.0（API 24）及以上，`arm64-v8a` 适用于绝大多数手机，
+`x86_64` 适用于模拟器。
 
 ## 开发与构建
+
+### 桌面端
 
 ```bash
 # 前端依赖
@@ -82,26 +90,46 @@ Rust 工具链：`rustup`（stable）。
 - macOS：Xcode Command Line Tools
 - Windows：MSVC 生成工具 + WebView2 Runtime
 
+### Android 端
+
+```bash
+cd android
+./gradlew :app:assembleRelease
+```
+
+需要 JDK 17+、Android SDK 35 与 build-tools 35.0.0（设置 `JAVA_HOME` 与
+`ANDROID_HOME`）。产物位于 `app/build/outputs/apk/release/`，
+按 ABI 生成 `app-arm64-v8a-release.apk` 与 `app-x86_64-release.apk`。
+
 ## 测试
 
 ```bash
 cd src-tauri
 cargo test --lib
+
+cd ../android
+./gradlew :app:testDebugUnitTest
 ```
 
-测试会用本机 ffmpeg 现场生成样片，真实跑一遍视频、音频、图片、PPTX 的压缩流程。
+桌面测试会用本机 ffmpeg 现场生成样片，真实跑一遍视频、音频、图片、PPTX 的压缩流程；
+Android 单元测试覆盖文件类型判断、大小/节省比例格式化与 PPTX 重打包逻辑。
 
 ## 项目结构
 
 ```text
-src/                     前端静态页面（index.html / styles.css / main.js，无打包步骤）
+src/                     桌面前端静态页面（index.html / styles.css / main.js，无打包步骤）
 src/fonts/               内置 IBM Plex Sans / Mono 字体（SIL OFL 1.1，见 OFL.txt）
 src-tauri/
-  src/lib.rs             压缩引擎与 Tauri 命令（check_env / inspect_files / compress_file / reveal）
+  src/lib.rs             桌面压缩引擎与 Tauri 命令（check_env / inspect_files / compress_file / reveal）
   src/main.rs            桌面入口
   tauri.conf.json        窗口、打包配置
   capabilities/          权限声明（dialog 打开文件）
   icons/                 各平台图标（由根目录 app-icon.png 经 `npx tauri icon` 生成）
+android/                 Android 原生工程（Kotlin + Compose + FFmpegKit）
+  app/src/main/java/com/taohua/ffforge/
+    core/                压缩引擎、PPTX 重打包、SAF/MediaStore 保存、队列管理
+    service/             前台压缩服务与通知
+    ui/                  主题与 Compose 界面
 .github/workflows/       GitHub Actions 全平台发布流水线（release.yml）
 app-icon.png             应用图标源文件
 ```
