@@ -31,12 +31,6 @@ jobs:
             bundles: msi,nsis
             bundle_dir: src-tauri/target/release/bundle
             tauri_args: ""
-          - os: macos-15-intel
-            target: macos-universal
-            bundles: app,dmg
-            bundle_dir: >-
-              src-tauri/target/universal-apple-darwin/release/bundle
-            tauri_args: --target universal-apple-darwin
     steps:
       - uses: actions/checkout@v5
         with:
@@ -336,7 +330,6 @@ jobs:
           | --- | --- |
           | Linux x64 | `.deb`、`.rpm`、`.AppImage` |
           | Windows x64 | `.msi`、`-setup.exe`、`portable.zip` |
-          | macOS Universal | `.dmg`（Apple Silicon + Intel） |
           | Android | `arm64-v8a`、`x86_64` 两个 `.apk` |
 
           ## 说明
@@ -347,8 +340,6 @@ jobs:
             Full-GPL，已内置 FFmpeg；文件保存在「下载/FFForge」。
             APK 使用测试签名，首次安装需允许「安装未知应用」；
             若之前装过不同签名版本，需先卸载旧版再安装。
-          - macOS 构建未签名，首次打开需右键 → 打开，或执行
-            `xattr -dr com.apple.quarantine /Applications/FFForge.app`。
           - Windows 安装包未签名，SmartScreen 可能提示，选择「仍要运行」即可。
           - 完整版内置的 ffmpeg 来自
             [ffmpeg-static](https://github.com/eugeneware/ffmpeg-static)

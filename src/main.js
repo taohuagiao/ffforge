@@ -903,8 +903,8 @@ async function mockInvoke(cmd, args) {
     await sleep(250);
     return {
       available: true,
-      current: "1.1.0",
-      version: "1.1.1",
+      current: "1.2.0",
+      version: "1.2.1",
       notes: "新增格式转换与更新检查。\n支持视频、图片、音频常用格式互转。",
       date: "",
     };
@@ -915,7 +915,7 @@ async function mockInvoke(cmd, args) {
       await sleep(80);
       onUpdateProgress({ downloaded: Math.round((total * i) / 24), total });
     }
-    return { available: true, current: "1.0.1", version: "1.0.2", notes: "", date: "" };
+    return { available: true, current: "1.2.0", version: "1.2.1", notes: "", date: "" };
   }
   if (cmd === "install_update") {
     await sleep(500);
