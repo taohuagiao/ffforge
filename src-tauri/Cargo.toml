@@ -1,6 +1,6 @@
 [package]
 name = "ffforge"
-version = "1.0.0"
+version = "1.0.1"
 description = "FFForge — 全平台本地文件压缩工具：视频 / PPT / 图片 / 音频"
 authors = ["taohua"]
 edition = "2021"
