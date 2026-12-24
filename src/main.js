@@ -33,12 +33,33 @@ const EXT_GROUPS = {
   pptx: ["pptx", "pptm"],
 };
 const SUPPORTED_EXTS = Object.values(EXT_GROUPS).flat();
+const CONVERT_FALLBACK = {
+  video: ["mp4", "mkv", "webm", "gif", "mp3"],
+  image: ["jpg", "png", "webp", "gif"],
+  audio: ["mp3", "m4a", "flac", "wav", "ogg"],
+};
+const UPDATE_AUTO_KEY = "ffforge.auto-update";
+
+function isConvertible(kind) {
+  return kind === "video" || kind === "image" || kind === "audio";
+}
 
 const state = {
   items: [],
   level: "standard",
   running: false,
   envOk: null,
+  mode: "compress",
+  convertTargets: { ...CONVERT_FALLBACK },
+  update: {
+    phase: "idle",
+    version: "",
+    notes: "",
+    downloaded: 0,
+    total: null,
+    error: "",
+    dismissed: false,
+  },
 };
 
 let nextId = 1;
@@ -56,7 +77,22 @@ const els = {
   envChip: document.getElementById("env-chip"),
   envText: document.getElementById("env-text"),
   levelDesc: document.getElementById("level-desc"),
-  segmented: document.querySelector(".segmented"),
+  levelEyebrow: document.getElementById("level-eyebrow"),
+  levelSwitch: document.getElementById("level-switch"),
+  modeTabs: document.querySelector(".mode-tabs"),
+  segmented: document.querySelector(".segmented[role=radiogroup]"),
+  updateBtn: document.getElementById("update-btn"),
+  updateBtnText: document.getElementById("update-btn-text"),
+  updateCard: document.getElementById("update-card"),
+  updateTitle: document.getElementById("update-title"),
+  updateNotes: document.getElementById("update-notes"),
+  updateClose: document.getElementById("update-close"),
+  updateProgressWrap: document.getElementById("update-progress-wrap"),
+  updateProgressText: document.getElementById("update-progress-text"),
+  updateProgressPct: document.getElementById("update-progress-pct"),
+  updateBarFill: document.getElementById("update-bar-fill"),
+  updateStatus: document.getElementById("update-status"),
+  updateActions: document.getElementById("update-actions"),
   toast: document.getElementById("toast"),
 };
 
@@ -138,6 +174,7 @@ async function addPaths(paths) {
       status: invalid ? "invalid" : "pending",
       before: meta.size,
       after: 0,
+      target: isConvertible(meta.kind) ? state.convertTargets[meta.kind][0] || "" : "",
       output: "",
       message: meta.message || "",
       error: "",
@@ -159,7 +196,7 @@ async function pickFiles() {
   try {
     const res = await dialogOpen({
       multiple: true,
-      title: "选择要压缩的文件",
+      title: state.mode === "convert" ? "选择要转换的文件" : "选择要压缩的文件",
       filters: [
         {
           name: "支持的媒体文件",
@@ -178,7 +215,42 @@ async function pickFiles() {
 
 /* ---------- compression ---------- */
 function runnableItems() {
-  return state.items.filter((i) => i.status === "pending" || i.status === "error");
+  return state.items.filter((i) => {
+    if (i.status !== "pending" && i.status !== "error") return false;
+    if (state.mode === "convert" && !isConvertible(i.kind)) return false;
+    return true;
+  });
+}
+
+function setMode(mode) {
+  if (state.running || state.mode === mode) return;
+  state.mode = mode;
+  for (const item of state.items) {
+    if (item.status === "invalid") continue;
+    item.status = "pending";
+    item.output = "";
+    item.message = "";
+    item.error = "";
+    item.after = 0;
+    item.before = item.size;
+  }
+  render();
+}
+
+function setTargetForKind(kind, target) {
+  if (state.running) return;
+  for (const item of state.items) {
+    if (item.kind !== kind || !isConvertible(item.kind)) continue;
+    item.target = target;
+    if (item.status === "done" || item.status === "error") {
+      item.status = "pending";
+      item.output = "";
+      item.message = "";
+      item.error = "";
+      item.after = 0;
+    }
+  }
+  render();
 }
 
 async function runAll() {
@@ -186,7 +258,7 @@ async function runAll() {
   const queue = runnableItems();
   if (!queue.length) return;
   if (state.envOk === false) {
-    toast("未找到 ffmpeg，无法开始压缩");
+    toast("未找到 ffmpeg，无法开始处理");
     return;
   }
 
@@ -204,15 +276,27 @@ async function runAll() {
       item.status = "working";
       render();
       try {
-        const res = await invoke("compress_file", {
-          input: item.path,
-          level: state.level,
-        });
-        item.before = res.before;
-        item.after = res.after;
-        item.output = res.output || "";
-        item.message = res.message || "";
-        item.status = "done";
+        if (state.mode === "convert") {
+          const res = await invoke("convert_file", {
+            input: item.path,
+            target: item.target,
+          });
+          item.before = res.before;
+          item.after = res.after;
+          item.output = res.output || "";
+          item.message = res.message || "";
+          item.status = "done";
+        } else {
+          const res = await invoke("compress_file", {
+            input: item.path,
+            level: state.level,
+          });
+          item.before = res.before;
+          item.after = res.after;
+          item.output = res.output || "";
+          item.message = res.message || "";
+          item.status = "done";
+        }
       } catch (err) {
         item.status = "error";
         item.error = String(err);
@@ -249,7 +333,8 @@ function clearAll() {
 }
 
 /* ---------- rendering ---------- */
-function buildMeta(item, isDone, isWorking, isError, isInvalid) {
+function buildMeta(item, isDone, isWorking, isError, isInvalid, blocked) {
+  const convertMode = state.mode === "convert";
   const meta = el("div", "row-meta");
   if (isDone) {
     const savedPct = item.before > 0 ? Math.round((1 - item.after / item.before) * 100) : 0;
@@ -259,16 +344,16 @@ function buildMeta(item, isDone, isWorking, isError, isInvalid) {
       el("span", "arrow", "→"),
       el("span", "new-size", formatSize(item.after))
     );
-    if (saved > 0) meta.append(el("span", "save-badge", `省 ${savedPct}%`));
+    if (!convertMode && saved > 0) meta.append(el("span", "save-badge", `省 ${savedPct}%`));
     if (item.message) {
       const msg = el("span", "row-msg", item.message);
       msg.title = item.message;
       meta.append(msg);
     }
   } else if (isWorking) {
-    meta.append(el("span", "", "正在压缩…"));
-  } else if (isError || isInvalid) {
-    const text = isError ? item.error : item.message;
+    meta.append(el("span", "", convertMode ? "正在转换…" : "正在压缩…"));
+  } else if (blocked) {
+    const text = isError ? item.error : isInvalid ? item.message : "PPT 文件不支持格式转换";
     const msg = el("span", "row-msg", text);
     msg.title = text;
     meta.append(msg);
@@ -276,7 +361,7 @@ function buildMeta(item, isDone, isWorking, isError, isInvalid) {
     meta.append(
       el("span", "orig-size", formatSize(item.size)),
       el("span", "arrow", "·"),
-      el("span", "", "等待压缩")
+      el("span", "", convertMode ? "等待转换" : "等待压缩")
     );
   }
   return meta;
@@ -294,12 +379,14 @@ function buildActionButton(action, id, label, iconName, extraClass) {
 }
 
 function buildRow(item) {
+  const convertMode = state.mode === "convert";
   const isWorking = item.status === "working";
   const isDone = item.status === "done";
   const isError = item.status === "error";
   const isInvalid = item.status === "invalid";
+  const blocked = isInvalid || (convertMode && !isConvertible(item.kind));
 
-  const li = el("li", `row ${item.status}`);
+  const li = el("li", `row ${blocked ? "invalid" : item.status}`);
   li.dataset.id = String(item.id);
 
   const kindIcon = el("div", "kind-icon");
@@ -313,11 +400,32 @@ function buildRow(item) {
   name.title = item.path;
   title.append(name, el("span", "kind-label", KIND_LABEL[item.kind] || "文件"));
 
-  const statusLabel = isWorking ? "处理中" : isDone ? "已完成" : isError ? "失败" : isInvalid ? "已跳过" : "";
+  const statusLabel = isWorking
+    ? convertMode ? "转换中" : "处理中"
+    : isDone ? convertMode ? "已转换" : "已完成"
+    : isError ? "失败"
+    : blocked ? "已跳过"
+    : "";
   if (statusLabel) title.append(el("span", "status-text", `· ${statusLabel}`));
-  main.append(title, buildMeta(item, isDone, isWorking, isError, isInvalid));
+  main.append(title, buildMeta(item, isDone, isWorking, isError, isInvalid, blocked));
 
   const actions = el("div", "row-actions");
+  if (convertMode && isConvertible(item.kind)) {
+    const select = el("select", "target-select");
+    select.dataset.targetKind = item.kind;
+    select.dataset.id = String(item.id);
+    select.setAttribute("aria-label", "目标格式");
+    select.title = "目标格式";
+    select.disabled = state.running;
+    const targets = state.convertTargets[item.kind] || [];
+    for (const t of targets) {
+      const opt = el("option", "", t.toUpperCase());
+      opt.value = t;
+      if (t === item.target) opt.selected = true;
+      select.append(opt);
+    }
+    actions.append(select);
+  }
   if (isDone && item.output) {
     actions.append(buildActionButton("reveal", item.id, "打开所在文件夹", "reveal", ""));
   }
@@ -345,14 +453,33 @@ function render() {
   // dropzone compact state
   els.dropzone.classList.toggle("compact", items.length > 0);
 
-  // level segmented
+  // segmented
   for (const btn of els.segmented.querySelectorAll("button")) {
     const active = btn.dataset.level === state.level;
     btn.classList.toggle("active", active);
     btn.setAttribute("aria-checked", String(active));
+    btn.disabled = running || state.mode === "convert";
+  }
+
+  // mode tabs
+  for (const btn of els.modeTabs.querySelectorAll("button")) {
+    const active = btn.dataset.mode === state.mode;
+    btn.classList.toggle("active", active);
+    btn.setAttribute("aria-selected", String(active));
     btn.disabled = running;
   }
-  els.levelDesc.textContent = LEVELS[state.level];
+  const convertMode = state.mode === "convert";
+  if (els.dropzone) {
+    els.dropzone.setAttribute(
+      "aria-label",
+      convertMode ? "选择要转换的文件" : "选择要压缩的文件"
+    );
+  }
+  els.levelEyebrow.textContent = convertMode ? "转换模式" : "压缩强度";
+  els.levelDesc.textContent = convertMode
+    ? "在文件行内选择目标格式，同类型文件一起生效"
+    : LEVELS[state.level];
+  els.levelSwitch.hidden = convertMode;
 
   // footer summary
   const totalSize = items.reduce((sum, i) => sum + (i.size || 0), 0);
@@ -365,12 +492,12 @@ function render() {
     els.summaryMain.textContent = "等待添加文件";
   } else if (running) {
     const remaining = items.filter((i) => i.status === "working" || i.status === "pending").length;
-    els.summaryMain.textContent = `正在压缩 · 剩余 ${remaining} 个`;
+    els.summaryMain.textContent = `${convertMode ? "正在转换" : "正在压缩"} · 剩余 ${remaining} 个`;
   } else {
     els.summaryMain.textContent = `共 ${items.length} 个文件 · 总大小 ${formatSize(totalSize)}`;
   }
 
-  if (savedBytes > 0) {
+  if (!convertMode && savedBytes > 0) {
     els.summarySave.hidden = false;
     els.summarySave.textContent = `已节省 ${formatSize(savedBytes)} (${pct}%)`;
   } else {
@@ -380,10 +507,10 @@ function render() {
   const runnable = runnableItems().length;
   els.runBtn.disabled = running || runnable === 0;
   els.runBtn.textContent = running
-    ? "压缩中…"
+    ? convertMode ? "转换中…" : "压缩中…"
     : runnable > 0
-      ? `开始压缩（${runnable}）`
-      : "开始压缩";
+      ? `${convertMode ? "开始转换" : "开始压缩"}（${runnable}）`
+      : convertMode ? "开始转换" : "开始压缩";
   els.clearBtn.disabled = running || items.length === 0;
 }
 
@@ -408,6 +535,221 @@ async function loadEnv() {
   render();
 }
 
+/* ---------- update ---------- */
+function autoUpdateEnabled() {
+  try {
+    return localStorage.getItem(UPDATE_AUTO_KEY) !== "off";
+  } catch {
+    return true;
+  }
+}
+
+function disableAutoUpdate() {
+  try {
+    localStorage.setItem(UPDATE_AUTO_KEY, "off");
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function updatePercent() {
+  const u = state.update;
+  if (u.total && u.total > 0) {
+    return Math.max(0, Math.min(100, Math.floor((u.downloaded / u.total) * 100)));
+  }
+  return null;
+}
+
+function updateProgressLabel() {
+  const u = state.update;
+  if (u.phase === "downloaded") return "下载完成";
+  if (u.total) {
+    return `下载中 ${formatSize(u.downloaded)} / ${formatSize(u.total)}`;
+  }
+  return `已下载 ${formatSize(u.downloaded)}`;
+}
+
+function makeUpdateButton(kind, label, onClick) {
+  const btn = el("button", `btn ${kind}`, label);
+  btn.type = "button";
+  btn.addEventListener("click", onClick);
+  return btn;
+}
+
+function renderUpdate() {
+  const u = state.update;
+  const pct = updatePercent();
+  const active = ["available", "downloading", "downloaded", "installing"];
+  els.updateBtn.classList.toggle("has-update", active.includes(u.phase));
+  els.updateBtn.disabled = u.phase === "checking" || u.phase === "installing";
+  let label = "检查更新";
+  if (u.phase === "checking") label = "检查中…";
+  else if (u.phase === "available") label = `更新 v${u.version}`;
+  else if (u.phase === "downloading") label = pct === null ? "下载中…" : `下载中 ${pct}%`;
+  else if (u.phase === "downloaded") label = "更新就绪";
+  else if (u.phase === "installing") label = "安装中…";
+  els.updateBtnText.textContent = label;
+
+  const showCard = active.includes(u.phase) || u.phase === "error";
+  els.updateCard.hidden = !showCard || u.dismissed;
+  if (els.updateCard.hidden) return;
+
+  if (u.phase === "available") els.updateTitle.textContent = `发现新版本 v${u.version}`;
+  if (u.phase === "downloading") els.updateTitle.textContent = `正在下载更新 v${u.version}`;
+  if (u.phase === "downloaded") els.updateTitle.textContent = `更新 v${u.version} 已下载`;
+  if (u.phase === "installing") els.updateTitle.textContent = "正在安装更新";
+  if (u.phase === "error") els.updateTitle.textContent = "更新失败";
+
+  els.updateNotes.hidden = !(u.phase === "available" && u.notes);
+  els.updateNotes.textContent = u.phase === "available" ? u.notes : "";
+
+  const showProgress = u.phase === "downloading" || u.phase === "downloaded";
+  els.updateProgressWrap.hidden = !showProgress;
+  const indeterminate = u.phase === "downloading" && pct === null;
+  els.updateProgressWrap.classList.toggle("indeterminate", indeterminate);
+  if (showProgress) {
+    const fill = u.phase === "downloaded" ? 100 : pct === null ? 35 : pct;
+    els.updateBarFill.style.width = `${fill}%`;
+    els.updateProgressText.textContent = updateProgressLabel();
+    let pctText = "";
+    if (u.phase === "downloaded") pctText = "100%";
+    else if (pct !== null) pctText = `${pct}%`;
+    els.updateProgressPct.textContent = pctText;
+  }
+
+  els.updateStatus.hidden = !(u.phase === "error" || u.phase === "installing");
+  if (u.phase === "error") els.updateStatus.textContent = String(u.error);
+  else if (u.phase === "installing") els.updateStatus.textContent = "正在安装并重启，请稍候…";
+  else els.updateStatus.textContent = "";
+
+  const actions = [];
+  if (u.phase === "available") {
+    actions.push(makeUpdateButton("primary", "立即更新", () => { startDownload(); }));
+    actions.push(makeUpdateButton("ghost", "稍后", dismissUpdateCard));
+  } else if (u.phase === "downloading") {
+    actions.push(makeUpdateButton("ghost", "后台下载", dismissUpdateCard));
+  } else if (u.phase === "downloaded") {
+    actions.push(makeUpdateButton("primary", "马上更新", () => { installUpdate(); }));
+    actions.push(makeUpdateButton("ghost", "关闭自动更新", () => { closeAutoUpdate(); }));
+  } else if (u.phase === "error") {
+    actions.push(makeUpdateButton("primary", "重试", () => { checkUpdateInternal(true); }));
+    actions.push(makeUpdateButton("ghost", "关闭", dismissUpdateCard));
+  }
+  els.updateActions.replaceChildren(...actions);
+}
+
+function dismissUpdateCard() {
+  state.update.dismissed = true;
+  renderUpdate();
+}
+
+function onUpdateProgress(payload) {
+  if (state.update.phase !== "downloading") return;
+  state.update.downloaded = Number(payload?.downloaded) || 0;
+  state.update.total = payload?.total ?? null;
+  renderUpdate();
+}
+
+async function startDownload() {
+  const u = state.update;
+  if (u.phase === "downloading" || u.phase === "installing") return;
+  u.phase = "downloading";
+  u.downloaded = 0;
+  u.total = null;
+  u.error = "";
+  u.dismissed = false;
+  renderUpdate();
+  try {
+    const res = await invoke("download_update");
+    u.version = res?.version || u.version;
+    u.downloaded = u.total || u.downloaded;
+    u.phase = "downloaded";
+  } catch (err) {
+    u.phase = "error";
+    u.error = String(err);
+  }
+  renderUpdate();
+}
+
+async function installUpdate() {
+  const u = state.update;
+  u.phase = "installing";
+  u.error = "";
+  renderUpdate();
+  try {
+    await invoke("install_update");
+    if (!IS_TAURI) {
+      toast("预览模式：已模拟完成更新");
+      resetUpdateState();
+    }
+  } catch (err) {
+    u.phase = "error";
+    u.error = String(err);
+  }
+  renderUpdate();
+}
+
+async function closeAutoUpdate() {
+  disableAutoUpdate();
+  try {
+    await invoke("discard_update");
+  } catch {
+    // ignore
+  }
+  resetUpdateState();
+  renderUpdate();
+  toast("已关闭自动更新检查");
+}
+
+function resetUpdateState() {
+  state.update = {
+    phase: "idle",
+    version: "",
+    notes: "",
+    downloaded: 0,
+    total: null,
+    error: "",
+    dismissed: false,
+  };
+}
+
+async function checkUpdateInternal(manual) {
+  const u = state.update;
+  if (["checking", "downloading", "installing"].includes(u.phase)) return;
+  u.phase = "checking";
+  u.error = "";
+  renderUpdate();
+  try {
+    const res = await invoke("check_update");
+    if (res?.available) {
+      u.version = res.version || "";
+      u.notes = res.notes || "";
+      u.phase = "available";
+      u.dismissed = false;
+      renderUpdate();
+      if (manual) await startDownload();
+    } else {
+      resetUpdateState();
+      renderUpdate();
+      if (manual) toast("当前已是最新版本");
+    }
+  } catch (err) {
+    resetUpdateState();
+    renderUpdate();
+    if (manual) toast(`检查更新失败：${err}`);
+  }
+}
+
+async function onUpdateButtonClick() {
+  const u = state.update;
+  if (["available", "downloading", "downloaded", "installing"].includes(u.phase)) {
+    u.dismissed = false;
+    renderUpdate();
+    return;
+  }
+  await checkUpdateInternal(true);
+}
+
 /* ---------- events ---------- */
 function bindEvents() {
   els.dropzone.addEventListener("click", pickFiles);
@@ -425,6 +767,22 @@ function bindEvents() {
     render();
   });
 
+  els.modeTabs.addEventListener("click", (e) => {
+    const btn = e.target.closest("button[data-mode]");
+    if (!btn || state.running) return;
+    setMode(btn.dataset.mode);
+  });
+
+  els.list.addEventListener("change", (e) => {
+    const select = e.target.closest("select[data-target-kind]");
+    if (!select) return;
+    setTargetForKind(select.dataset.targetKind, select.value);
+  });
+
+  els.updateBtn.addEventListener("click", onUpdateButtonClick);
+  els.updateClose.addEventListener("click", dismissUpdateCard);
+  els.updateClose.append(icon("remove"));
+
   els.list.addEventListener("click", (e) => {
     const btn = e.target.closest("button[data-action]");
     if (!btn) return;
@@ -440,6 +798,7 @@ function bindEvents() {
 
   if (IS_TAURI) {
     const listen = window.__TAURI__.event.listen;
+    listen("update-progress", (event) => onUpdateProgress(event.payload));
     listen("tauri://drag-enter", () => {
       if (!state.running) setDragging(true);
     });
@@ -523,13 +882,76 @@ async function mockInvoke(cmd, args) {
     };
   }
   if (cmd === "reveal") return null;
+  if (cmd === "convert_targets") return { ...CONVERT_FALLBACK };
+  if (cmd === "convert_file") {
+    const name = baseName(args.input);
+    const kind = mockKind(name);
+    const before = kind === "video" ? 186_000_000 : kind === "image" ? 3_400_000 : 12_800_000;
+    await sleep(kind === "video" ? 1600 : 700);
+    const same = extOf(name) === args.target;
+    const after = Math.round(before * (same ? 0.68 : 0.86));
+    return {
+      path: args.input,
+      output: args.input.replace(/\.[^.]+$/, `_converted.${args.target}`),
+      before,
+      after,
+      ok: true,
+      message: `已转换为 ${String(args.target).toUpperCase()}`,
+    };
+  }
+  if (cmd === "check_update") {
+    await sleep(250);
+    return {
+      available: true,
+      current: "1.1.0",
+      version: "1.1.1",
+      notes: "新增格式转换与更新检查。\n支持视频、图片、音频常用格式互转。",
+      date: "",
+    };
+  }
+  if (cmd === "download_update") {
+    const total = 24 * 1024 * 1024;
+    for (let i = 1; i <= 24; i += 1) {
+      await sleep(80);
+      onUpdateProgress({ downloaded: Math.round((total * i) / 24), total });
+    }
+    return { available: true, current: "1.0.1", version: "1.0.2", notes: "", date: "" };
+  }
+  if (cmd === "install_update") {
+    await sleep(500);
+    return null;
+  }
+  if (cmd === "discard_update") return null;
   throw new Error(`unknown command: ${cmd}`);
 }
 
 /* ---------- boot ---------- */
-bindEvents();
-render();
-loadEnv();
-if (!IS_TAURI && new URLSearchParams(location.search).has("demo")) {
-  addPaths(demoPaths());
+async function loadConvertTargets() {
+  try {
+    const res = await invoke("convert_targets");
+    if (res?.video && res?.image && res?.audio) {
+      state.convertTargets = { video: res.video, image: res.image, audio: res.audio };
+    }
+  } catch {
+    // keep fallback targets
+  }
+  for (const item of state.items) {
+    if (isConvertible(item.kind) && !item.target) {
+      item.target = state.convertTargets[item.kind][0] || "";
+    }
+  }
 }
+
+async function init() {
+  await loadConvertTargets();
+  bindEvents();
+  render();
+  loadEnv();
+  if (!IS_TAURI && new URLSearchParams(location.search).has("demo")) {
+    await addPaths(demoPaths());
+  }
+  if (autoUpdateEnabled()) {
+    checkUpdateInternal(false);
+  }
+}
+init();

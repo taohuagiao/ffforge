@@ -116,6 +116,11 @@ jobs:
           "$FF" -version | head -n 1
 
       - name: Build slim bundle
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: >-
+            ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: >-
+            ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: >
           npx tauri build --bundles ${{ matrix.bundles }}
           ${{ matrix.tauri_args }}
@@ -133,6 +138,11 @@ jobs:
             src-tauri/target/universal-apple-darwin/release/bundle
 
       - name: Build full bundle (bundled ffmpeg)
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: >-
+            ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: >-
+            ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: >
           npx tauri build --bundles ${{ matrix.bundles }}
           ${{ matrix.tauri_args }}
@@ -217,10 +227,89 @@ jobs:
     needs: [build, android]
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+
       - uses: actions/download-artifact@v5
         with:
           path: dist
           merge-multiple: true
+
+      - name: Generate updater manifests
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          node - <<'NODE'
+          const fs = require("fs");
+          const path = require("path");
+          const version = JSON.parse(
+            fs.readFileSync("src-tauri/tauri.conf.json", "utf8")
+          ).version;
+          const tag = process.env.TAG;
+          const repo = process.env.REPO;
+          const dist = "dist";
+          const files = fs.readdirSync(dist);
+          const baseUrl = `https://github.com/${repo}/releases/download/${tag}`;
+          const targets = [
+            {
+              match: "-linux-x64.AppImage",
+              key: "linux-x86_64-appimage",
+            },
+            { match: "-linux-x64.deb", key: "linux-x86_64-deb" },
+            { match: "-linux-x64.rpm", key: "linux-x86_64-rpm" },
+            { match: "-windows-x64.msi", key: "windows-x86_64-msi" },
+            { match: "-windows-x64-setup.exe", key: "windows-x86_64-nsis" },
+          ];
+          function findBySuffix(list, variant, suffix) {
+            const tag = `-${variant}-`;
+            return list.find(
+              (f) => f.includes(tag) && f.endsWith(suffix)
+            );
+          }
+          function readSig(name) {
+            const file = path.join(dist, name + ".sig");
+            return fs.readFileSync(file, "utf8").trim();
+          }
+          function build(variant) {
+            const platforms = {};
+            for (const { match, key } of targets) {
+              const name = findBySuffix(files, variant, match);
+              if (!name) continue;
+              platforms[key] = {
+                signature: readSig(name),
+                url: `${baseUrl}/${name}`,
+              };
+            }
+            const macSuffix = "-macos-universal.app.tar.gz";
+            const mac = findBySuffix(files, variant, macSuffix);
+            if (mac) {
+              const entry = {
+                signature: readSig(mac),
+                url: `${baseUrl}/${mac}`,
+              };
+              platforms["darwin-aarch64-app"] = entry;
+              platforms["darwin-x86_64-app"] = entry;
+            }
+            return {
+              version,
+              notes: `FFForge ${version}`,
+              pub_date: new Date().toISOString(),
+              platforms,
+            };
+          }
+          fs.writeFileSync(
+            path.join(dist, "latest.json"),
+            JSON.stringify(build("full"), null, 2) + "\n"
+          );
+          fs.writeFileSync(
+            path.join(dist, "latest-slim.json"),
+            JSON.stringify(build("slim"), null, 2) + "\n"
+          );
+          NODE
+          cat dist/latest.json dist/latest-slim.json
 
       - name: Publish GitHub Release
         env:

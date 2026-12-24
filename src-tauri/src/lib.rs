@@ -1,6 +1,8 @@
 use serde::Serialize;
 use std::fs;
-use tauri::Manager;
+use std::sync::Mutex;
+use tauri::{Emitter, Manager};
+use tauri_plugin_updater::UpdaterExt;
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -20,6 +22,46 @@ const AUDIO_EXTS: &[&str] = &[
     "mp3", "wav", "flac", "m4a", "aac", "ogg", "opus", "wma", "aiff", "aif",
     "amr", "ape", "wv", "mka", "caf", "alac", "m4b", "m4r", "oga",
 ];
+
+const CONVERT_VIDEO_TARGETS: &[&str] = &["mp4", "mkv", "webm", "gif", "mp3"];
+const CONVERT_IMAGE_TARGETS: &[&str] = &["jpg", "png", "webp", "gif"];
+const CONVERT_AUDIO_TARGETS: &[&str] = &["mp3", "m4a", "flac", "wav", "ogg"];
+const UPDATE_ENDPOINT_FULL: &str =
+    "https://github.com/taohuagiao/ffforge/releases/latest/download/latest.json";
+const UPDATE_ENDPOINT_SLIM: &str =
+    "https://github.com/taohuagiao/ffforge/releases/latest/download/latest-slim.json";
+
+#[derive(Serialize)]
+pub struct ConvertTargets {
+    video: Vec<&'static str>,
+    image: Vec<&'static str>,
+    audio: Vec<&'static str>,
+}
+
+#[derive(Default)]
+struct UpdateState {
+    downloaded: Mutex<Option<DownloadedUpdate>>,
+}
+
+struct DownloadedUpdate {
+    version: String,
+    bytes: Vec<u8>,
+}
+
+#[derive(Serialize)]
+struct UpdateStatus {
+    available: bool,
+    current: String,
+    version: String,
+    notes: String,
+    date: String,
+}
+
+#[derive(Serialize, Clone)]
+struct UpdateProgress {
+    downloaded: u64,
+    total: Option<u64>,
+}
 
 #[derive(Serialize)]
 pub struct EnvInfo {
@@ -183,7 +225,7 @@ fn find_bin_with(name: &str, resource_dir: Option<&Path>) -> Option<PathBuf> {
     None
 }
 
-fn output_path(input: &Path, ext_override: Option<&str>) -> PathBuf {
+fn output_path_tagged(input: &Path, suffix: &str, ext_override: Option<&str>) -> PathBuf {
     let dir = input.parent().unwrap_or_else(|| Path::new("."));
     let stem = input
         .file_stem()
@@ -192,13 +234,17 @@ fn output_path(input: &Path, ext_override: Option<&str>) -> PathBuf {
     let ext = ext_override
         .map(|s| s.to_string())
         .unwrap_or_else(|| ext_of(input));
-    let mut cand = dir.join(format!("{stem}_compressed.{ext}"));
+    let mut cand = dir.join(format!("{stem}_{suffix}.{ext}"));
     let mut n = 2u32;
     while cand.exists() {
-        cand = dir.join(format!("{stem}_compressed{n}.{ext}"));
+        cand = dir.join(format!("{stem}_{suffix}{n}.{ext}"));
         n += 1;
     }
     cand
+}
+
+fn output_path(input: &Path, ext_override: Option<&str>) -> PathBuf {
+    output_path_tagged(input, "compressed", ext_override)
 }
 
 fn run_ffmpeg(ffmpeg: &Path, args: &[String]) -> Result<(), String> {
@@ -728,6 +774,382 @@ fn reveal(path: String) -> Result<(), String> {
     Ok(())
 }
 
+fn run_convert_video(
+    ffmpeg: &Path,
+    input: &Path,
+    output: &Path,
+    target: &str,
+) -> Result<(), String> {
+    let mut args = base_args(input);
+    match target {
+        "mp4" | "mkv" => {
+            for a in [
+                "-map", "0:v:0", "-map", "0:a?", "-sn", "-dn",
+                "-c:v", "libx264", "-preset", "medium", "-crf", "20",
+                "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k",
+            ] {
+                args.push(a.into());
+            }
+            if target == "mp4" {
+                args.extend([
+                    "-movflags".into(), "+faststart".into(),
+                    "-f".into(), "mp4".into(),
+                ]);
+            } else {
+                args.push("-f".into());
+                args.push("matroska".into());
+            }
+        }
+        "webm" => {
+            for a in [
+                "-map", "0:v:0", "-map", "0:a?", "-sn", "-dn",
+                "-c:v", "libvpx-vp9", "-b:v", "0", "-crf", "32",
+                "-row-mt", "1", "-pix_fmt", "yuv420p",
+                "-c:a", "libopus", "-b:a", "128k", "-f", "webm",
+            ] {
+                args.push(a.into());
+            }
+        }
+        "gif" => {
+            args.push("-vf".into());
+            args.push(GIF_FPS_FILTER.into());
+            args.extend([
+                "-an".into(), "-loop".into(), "0".into(),
+                "-f".into(), "gif".into(),
+            ]);
+        }
+        "mp3" => {
+            for a in [
+                "-vn", "-c:a", "libmp3lame", "-b:a", "192k", "-f", "mp3",
+            ] {
+                args.push(a.into());
+            }
+        }
+        _ => return Err(format!("不支持的视频转换目标：.{target}")),
+    }
+    args.push(output.to_string_lossy().into());
+    run_ffmpeg(ffmpeg, &args)
+}
+
+const GIF_FPS_FILTER: &str = concat!(
+    "fps=15,scale='min(640,iw)':-2:flags=lanczos,",
+    "split[s0][s1];[s0]palettegen=max_colors=256[p];",
+    "[s1][p]paletteuse=dither=bayer:bayer_scale=3"
+);
+const GIF_PALETTE_FILTER: &str = concat!(
+    "split[s0][s1];[s0]palettegen=max_colors=256[p];",
+    "[s1][p]paletteuse=dither=bayer:bayer_scale=3"
+);
+
+fn run_convert_image(
+    ffmpeg: &Path,
+    input: &Path,
+    output: &Path,
+    target: &str,
+) -> Result<(), String> {
+    let mut args = base_args(input);
+    match target {
+        "jpg" => {
+            for a in [
+                "-frames:v", "1", "-c:v", "mjpeg", "-q:v", "2",
+                "-pix_fmt", "yuvj420p", "-f", "image2",
+            ] {
+                args.push(a.into());
+            }
+        }
+        "png" => {
+            for a in ["-frames:v", "1", "-c:v", "png", "-f", "image2"] {
+                args.push(a.into());
+            }
+        }
+        "webp" => {
+            for a in [
+                "-frames:v", "1", "-c:v", "libwebp", "-quality", "90",
+                "-f", "webp",
+            ] {
+                args.push(a.into());
+            }
+        }
+        "gif" => {
+            args.push("-vf".into());
+            args.push(GIF_PALETTE_FILTER.into());
+            args.extend([
+                "-loop".into(), "0".into(), "-f".into(), "gif".into(),
+            ]);
+        }
+        _ => return Err(format!("不支持的图片转换目标：.{target}")),
+    }
+    args.push(output.to_string_lossy().into());
+    run_ffmpeg(ffmpeg, &args)
+}
+
+fn run_convert_audio(
+    ffmpeg: &Path,
+    input: &Path,
+    output: &Path,
+    target: &str,
+) -> Result<(), String> {
+    let mut args = base_args(input);
+    args.push("-vn".into());
+    match target {
+        "mp3" => {
+            for a in ["-c:a", "libmp3lame", "-b:a", "192k", "-f", "mp3"] {
+                args.push(a.into());
+            }
+        }
+        "m4a" => {
+            for a in [
+                "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart",
+                "-f", "ipod",
+            ] {
+                args.push(a.into());
+            }
+        }
+        "flac" => {
+            for a in ["-c:a", "flac", "-f", "flac"] {
+                args.push(a.into());
+            }
+        }
+        "wav" => {
+            for a in ["-c:a", "pcm_s16le", "-f", "wav"] {
+                args.push(a.into());
+            }
+        }
+        "ogg" => {
+            for a in ["-c:a", "libopus", "-b:a", "128k", "-f", "ogg"] {
+                args.push(a.into());
+            }
+        }
+        _ => return Err(format!("不支持的音频转换目标：.{target}")),
+    }
+    args.push(output.to_string_lossy().into());
+    run_ffmpeg(ffmpeg, &args)
+}
+
+fn convert_blocking(
+    input: String,
+    target: &str,
+    resource_dir: Option<PathBuf>,
+) -> Result<CompressResult, String> {
+    let in_path = PathBuf::from(&input);
+    if !in_path.is_file() {
+        return Err("文件不存在".to_string());
+    }
+    let before = fs::metadata(&in_path).map(|m| m.len()).unwrap_or(0);
+    let kind = kind_of(&in_path);
+    let allowed: &[&str] = match kind {
+        "video" => CONVERT_VIDEO_TARGETS,
+        "image" => CONVERT_IMAGE_TARGETS,
+        "audio" => CONVERT_AUDIO_TARGETS,
+        "pptx" => return Err("PPT 文件不支持格式转换".to_string()),
+        _ => return Err(unsupported_msg(&in_path)),
+    };
+    let t = target.trim().trim_start_matches('.').to_ascii_lowercase();
+    if !allowed.contains(&t.as_str()) {
+        return Err(format!("不支持该转换目标：.{t}"));
+    }
+    let ffmpeg = find_bin_with("ffmpeg", resource_dir.as_deref())
+        .ok_or_else(|| "未找到 ffmpeg，无法转换".to_string())?;
+    let out_path = output_path_tagged(&in_path, "converted", Some(&t));
+    let res = match kind {
+        "video" => run_convert_video(&ffmpeg, &in_path, &out_path, &t),
+        "image" => run_convert_image(&ffmpeg, &in_path, &out_path, &t),
+        _ => run_convert_audio(&ffmpeg, &in_path, &out_path, &t),
+    };
+    if let Err(err) = res {
+        let _ = fs::remove_file(&out_path);
+        return Err(err);
+    }
+    let after = fs::metadata(&out_path).map(|m| m.len()).unwrap_or(0);
+    if after == 0 {
+        let _ = fs::remove_file(&out_path);
+        return Err("转换失败：输出文件为空".to_string());
+    }
+    Ok(CompressResult {
+        path: input,
+        output: out_path.to_string_lossy().to_string(),
+        before,
+        after,
+        ok: true,
+        message: format!("已转换为 {}", t.to_ascii_uppercase()),
+    })
+}
+
+#[tauri::command]
+fn convert_targets() -> ConvertTargets {
+    ConvertTargets {
+        video: CONVERT_VIDEO_TARGETS.to_vec(),
+        image: CONVERT_IMAGE_TARGETS.to_vec(),
+        audio: CONVERT_AUDIO_TARGETS.to_vec(),
+    }
+}
+
+#[tauri::command]
+async fn convert_file(
+    app: tauri::AppHandle,
+    input: String,
+    target: String,
+) -> Result<CompressResult, String> {
+    let resource_dir = app.path().resource_dir().ok();
+    tauri::async_runtime::spawn_blocking(move || {
+        convert_blocking(input, &target, resource_dir)
+    })
+    .await
+    .map_err(|e| format!("任务执行异常: {e}"))?
+}
+
+fn has_bundled_ffmpeg(app: &tauri::AppHandle) -> bool {
+    let Ok(dir) = app.path().resource_dir() else {
+        return false;
+    };
+    dir.join("ffmpeg").is_file() || dir.join("ffmpeg.exe").is_file()
+}
+
+fn build_updater(
+    app: &tauri::AppHandle,
+) -> Result<tauri_plugin_updater::Updater, String> {
+    let endpoint = if has_bundled_ffmpeg(app) {
+        UPDATE_ENDPOINT_FULL
+    } else {
+        UPDATE_ENDPOINT_SLIM
+    };
+    let url = tauri::Url::parse(endpoint).map_err(|e| e.to_string())?;
+    app.updater_builder()
+        .endpoints(vec![url])
+        .map_err(|e| e.to_string())?
+        .timeout(std::time::Duration::from_secs(20))
+        .build()
+        .map_err(|e| e.to_string())
+}
+
+fn update_status(
+    app: &tauri::AppHandle,
+    update: Option<tauri_plugin_updater::Update>,
+) -> UpdateStatus {
+    let current = app.package_info().version.to_string();
+    match update {
+        Some(u) => UpdateStatus {
+            available: true,
+            current,
+            version: u.version.clone(),
+            notes: u.body.clone().unwrap_or_default(),
+            date: u.date.map(|d| d.to_string()).unwrap_or_default(),
+        },
+        None => UpdateStatus {
+            available: false,
+            version: current.clone(),
+            current,
+            notes: String::new(),
+            date: String::new(),
+        },
+    }
+}
+
+#[tauri::command]
+async fn check_update(app: tauri::AppHandle) -> Result<UpdateStatus, String> {
+    let updater = build_updater(&app)?;
+    let update = updater.check().await.map_err(|e| e.to_string())?;
+    Ok(update_status(&app, update))
+}
+
+#[tauri::command]
+async fn download_update(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, UpdateState>,
+) -> Result<UpdateStatus, String> {
+    {
+        let guard = state
+            .downloaded
+            .lock()
+            .map_err(|_| "更新状态不可用".to_string())?;
+        if let Some(done) = guard.as_ref() {
+            return Ok(UpdateStatus {
+                available: true,
+                current: app.package_info().version.to_string(),
+                version: done.version.clone(),
+                notes: String::new(),
+                date: String::new(),
+            });
+        }
+    }
+    let updater = build_updater(&app)?;
+    let mut update = updater
+        .check()
+        .await
+        .map_err(|e| e.to_string())?
+        .ok_or_else(|| "当前已是最新版本".to_string())?;
+    update.timeout = Some(std::time::Duration::from_secs(1800));
+    let version = update.version.clone();
+    let progress_app = app.clone();
+    let mut downloaded: u64 = 0;
+    let bytes = update
+        .download(
+            move |chunk, total| {
+                downloaded += chunk as u64;
+                let _ = progress_app.emit(
+                    "update-progress",
+                    UpdateProgress { downloaded, total },
+                );
+            },
+            || {},
+        )
+        .await
+        .map_err(|e| e.to_string())?;
+    update.verify(&bytes).map_err(|e| e.to_string())?;
+    {
+        let mut guard = state
+            .downloaded
+            .lock()
+            .map_err(|_| "更新状态不可用".to_string())?;
+        *guard = Some(DownloadedUpdate {
+            version: version.clone(),
+            bytes,
+        });
+    }
+    Ok(UpdateStatus {
+        available: true,
+        current: app.package_info().version.to_string(),
+        version,
+        notes: String::new(),
+        date: String::new(),
+    })
+}
+
+#[tauri::command]
+async fn install_update(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, UpdateState>,
+) -> Result<(), String> {
+    let updater = build_updater(&app)?;
+    let update = updater
+        .check()
+        .await
+        .map_err(|e| e.to_string())?
+        .ok_or_else(|| "更新信息已失效，请重新检查更新".to_string())?;
+    let pending = {
+        let mut guard = state
+            .downloaded
+            .lock()
+            .map_err(|_| "更新状态不可用".to_string())?;
+        let Some(done) = guard.take() else {
+            return Err("没有已下载的更新".to_string());
+        };
+        if done.version != update.version {
+            return Err("更新版本已变化，请重新检查更新".to_string());
+        }
+        done
+    };
+    update.install(&pending.bytes).map_err(|e| e.to_string())?;
+    app.restart();
+}
+
+#[tauri::command]
+fn discard_update(state: tauri::State<'_, UpdateState>) {
+    if let Ok(mut guard) = state.downloaded.lock() {
+        *guard = None;
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -904,17 +1326,98 @@ mod tests {
         assert!(err.contains("pptx") || err.contains(".ppt"), "unexpected: {err}");
         let _ = fs::remove_dir_all(&dir);
     }
+
+    fn make_png(dir: &Path) -> PathBuf {
+        let out = dir.join("sample.png");
+        let status = Command::new(ffmpeg())
+            .args([
+                "-y", "-hide_banner", "-loglevel", "error",
+                "-f", "lavfi", "-i", "color=c=red:s=64x64:d=1",
+                "-frames:v", "1",
+            ])
+            .arg(&out)
+            .status()
+            .unwrap();
+        assert!(status.success());
+        out
+    }
+
+    #[test]
+    fn convert_image_to_webp() {
+        let dir = temp_dir("conv-webp");
+        let png = make_png(&dir);
+        let res = convert_blocking(png.to_string_lossy().to_string(), "webp", None)
+            .expect("png -> webp should succeed");
+        let out = PathBuf::from(&res.output);
+        assert!(out.is_file());
+        assert_eq!(out.extension().and_then(|e| e.to_str()), Some("webp"));
+        assert!(res.after > 0);
+        assert!(res.message.contains("WEBP"), "msg: {}", res.message);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn convert_video_to_mp3() {
+        let dir = temp_dir("conv-mp3");
+        let mp4 = dir.join("clip.mp4");
+        let status = Command::new(ffmpeg())
+            .args([
+                "-y", "-hide_banner", "-loglevel", "error",
+                "-f", "lavfi", "-i", "testsrc=size=64x64:rate=10:duration=0.5",
+                "-f", "lavfi", "-i", "sine=frequency=440:duration=0.5",
+                "-shortest", "-c:v", "libx264", "-pix_fmt", "yuv420p",
+                "-c:a", "aac",
+            ])
+            .arg(&mp4)
+            .status()
+            .unwrap();
+        assert!(status.success());
+        let res = convert_blocking(mp4.to_string_lossy().to_string(), "mp3", None)
+            .expect("mp4 -> mp3 should succeed");
+        let out = PathBuf::from(&res.output);
+        assert!(out.is_file());
+        assert_eq!(out.extension().and_then(|e| e.to_str()), Some("mp3"));
+        assert!(res.after > 0);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn convert_rejects_pptx_and_invalid_targets() {
+        let dir = temp_dir("conv-err");
+        let pptx = dir.join("deck.pptx");
+        fs::write(&pptx, b"stub").unwrap();
+        let err = convert_blocking(pptx.to_string_lossy().to_string(), "mp4", None)
+            .unwrap_err();
+        assert!(err.contains("PPT"), "unexpected: {err}");
+        let png = make_png(&dir);
+        let err = convert_blocking(png.to_string_lossy().to_string(), "mp3", None)
+            .unwrap_err();
+        assert!(err.contains("转换目标"), "unexpected: {err}");
+        let targets = convert_targets();
+        assert!(targets.video.contains(&"webm"));
+        assert!(targets.image.contains(&"webp"));
+        assert!(targets.audio.contains(&"ogg"));
+        let _ = fs::remove_dir_all(&dir);
+    }
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .manage(UpdateState::default())
         .invoke_handler(tauri::generate_handler![
             check_env,
             inspect_files,
             compress_file,
-            reveal
+            reveal,
+            convert_file,
+            convert_targets,
+            check_update,
+            download_update,
+            install_update,
+            discard_update
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

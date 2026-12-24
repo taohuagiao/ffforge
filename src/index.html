@@ -22,9 +22,15 @@
             <p class="tagline">视频 · PPT · 图片 · 音频，本地压缩</p>
           </div>
         </div>
-        <div id="env-chip" class="chip" aria-live="polite">
-          <span class="dot"></span>
-          <span id="env-text">正在检查 ffmpeg…</span>
+        <div class="topbar-right">
+          <button id="update-btn" class="chip update-btn" type="button" title="检查更新">
+            <span class="dot"></span>
+            <span id="update-btn-text">检查更新</span>
+          </button>
+          <div id="env-chip" class="chip" aria-live="polite">
+            <span class="dot"></span>
+            <span id="env-text">正在检查 ffmpeg…</span>
+          </div>
         </div>
       </header>
 
@@ -49,11 +55,15 @@
         </section>
 
         <section class="panel level-panel">
+          <div class="mode-tabs segmented" role="tablist" aria-label="处理模式">
+            <button type="button" role="tab" data-mode="compress" aria-selected="true" class="active">压缩</button>
+            <button type="button" role="tab" data-mode="convert" aria-selected="false">转换</button>
+          </div>
           <div class="level-label">
-            <span class="eyebrow">压缩强度</span>
+            <span id="level-eyebrow" class="eyebrow">压缩强度</span>
             <span id="level-desc" class="level-desc">均衡画质与体积，日常推荐</span>
           </div>
-          <div class="segmented" role="radiogroup" aria-label="压缩强度">
+          <div class="segmented" id="level-switch" role="radiogroup" aria-label="压缩强度">
             <button type="button" role="radio" data-level="light" aria-checked="false">轻度</button>
             <button type="button" role="radio" data-level="standard" aria-checked="true" class="active">标准</button>
             <button type="button" role="radio" data-level="strong" aria-checked="false">强力</button>
@@ -83,6 +93,26 @@
     </div>
 
     <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+    <aside id="update-card" class="update-card" role="status" aria-live="polite" hidden>
+      <div class="update-head">
+        <div class="update-heading">
+          <span class="update-kicker">应用更新</span>
+          <div id="update-title" class="update-title">发现新版本</div>
+        </div>
+        <button id="update-close" class="icon-btn update-close" type="button" aria-label="关闭" title="关闭"></button>
+      </div>
+      <p id="update-notes" class="update-notes" hidden></p>
+      <div id="update-progress-wrap" class="update-progress" hidden>
+        <div class="update-bar"><span id="update-bar-fill"></span></div>
+        <div class="update-progress-meta">
+          <span id="update-progress-text">准备下载…</span>
+          <span id="update-progress-pct" class="mono"></span>
+        </div>
+      </div>
+      <p id="update-status" class="update-status" hidden></p>
+      <div id="update-actions" class="update-actions"></div>
+    </aside>
 
     <template id="icon-video">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m10 9 5 3-5 3z"/></svg>

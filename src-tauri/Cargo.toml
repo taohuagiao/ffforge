@@ -1,7 +1,7 @@
 [package]
 name = "ffforge"
-version = "1.0.1"
-description = "FFForge — 全平台本地文件压缩工具：视频 / PPT / 图片 / 音频"
+version = "1.1.0"
+description = "FFForge — 全平台本地压缩与格式转换工具：视频 / PPT / 图片 / 音频"
 authors = ["taohua"]
 edition = "2021"
 
@@ -17,6 +17,8 @@ tauri = { version = "2", features = [] }
 tauri-plugin-dialog = "2"
 zip = { version = "2", default-features = false, features = ["deflate"] }
 serde = { version = "1", features = ["derive"] }
+tauri-plugin-updater = "2"
+serde_json = "1.0.157"
 
 [profile.release]
 opt-level = "s"
