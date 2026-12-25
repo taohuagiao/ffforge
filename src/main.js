@@ -521,9 +521,17 @@ async function loadEnv() {
     state.envOk = Boolean(env.ffmpeg);
     els.envChip.classList.toggle("ok", Boolean(env.ffmpeg));
     els.envChip.classList.toggle("warn", !env.ffmpeg);
-    els.envText.textContent = env.ffmpeg
-      ? `ffmpeg 已就绪${env.version ? ` · ${env.version.replace(/^ffmpeg version\s*/i, "").split(" ")[0]}` : ""}`
-      : "未找到 ffmpeg";
+    if (env.ffmpeg) {
+      const ver = String(env.version || "")
+        .replace(/^ffmpeg version\s*/i, "")
+        .trim()
+        .split(/\s+/)[0];
+      els.envText.textContent = ver
+        ? `ffmpeg 已就绪 · ${ver}`
+        : "ffmpeg 已就绪";
+    } else {
+      els.envText.textContent = "未找到 ffmpeg";
+    }
     if (!env.ffmpeg) {
       toast("未检测到 ffmpeg：请安装 ffmpeg，或把可执行文件放到应用同目录 / PATH");
     }
