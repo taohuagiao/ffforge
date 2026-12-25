@@ -2,6 +2,13 @@
 
 版本号遵循语义化版本（主版本.次版本.修订号）。
 
+## [未发布]
+
+### 变更
+
+- 精简发布产物：Windows 不再提供 msi（保留 `-setup.exe` 与 portable zip），Android 仅保留 `arm64-v8a`
+- 现有 v1.0.0 / v1.1.0 Release 移除 macOS `.dmg` 资产与说明
+
 ## [1.2.1] - 2026-12-25
 
 ### 修复
@@ -46,5 +53,5 @@
 ### 新增
 
 - 首个正式版：Tauri 2 本地压缩工具，支持视频、PPTX/PPTM、图片、音频，支持批量队列、拖拽添加与轻度/标准/强力三档强度
-- Linux（`.deb` / `.rpm` / `.AppImage`）、Windows（`.msi` / `-setup.exe` / `portable.zip`）、macOS Universal（`.dmg`）与 Android（`arm64-v8a` / `x86_64`）产物
+- Linux（`.deb` / `.rpm` / `.AppImage`）、Windows（`.msi` / `-setup.exe` / `portable.zip`）与 Android（`arm64-v8a` / `x86_64`）产物
 - 提供内置 ffmpeg 的完整版与使用系统 ffmpeg 的精简版

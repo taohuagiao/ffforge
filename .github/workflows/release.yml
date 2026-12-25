@@ -28,7 +28,7 @@ jobs:
             tauri_args: ""
           - os: windows-latest
             target: windows-x64
-            bundles: msi,nsis
+            bundles: nsis
             bundle_dir: src-tauri/target/release/bundle
             tauri_args: ""
     steps:
@@ -206,9 +206,6 @@ jobs:
           cp \
             android/app/build/outputs/apk/release/app-arm64-v8a-release.apk \
             "artifacts/FFForge-$VERSION-android-arm64-v8a.apk"
-          cp \
-            android/app/build/outputs/apk/release/app-x86_64-release.apk \
-            "artifacts/FFForge-$VERSION-android-x86_64.apk"
           ls -lh artifacts
 
       - uses: actions/upload-artifact@v5
@@ -254,7 +251,6 @@ jobs:
             },
             { match: "-linux-x64.deb", key: "linux-x86_64-deb" },
             { match: "-linux-x64.rpm", key: "linux-x86_64-rpm" },
-            { match: "-windows-x64.msi", key: "windows-x86_64-msi" },
             { match: "-windows-x64-setup.exe", key: "windows-x86_64-nsis" },
           ];
           function findBySuffix(list, variant, suffix) {
@@ -369,8 +365,8 @@ jobs:
           | 平台 | 文件 |
           | --- | --- |
           | Linux x64 | `.deb`、`.rpm`、`.AppImage` |
-          | Windows x64 | `.msi`、`-setup.exe`、`portable.zip` |
-          | Android | `arm64-v8a`、`x86_64` 两个 `.apk` |
+          | Windows x64 | `-setup.exe`、`portable.zip` |
+          | Android | `arm64-v8a.apk` |
 
           ## 说明
 
