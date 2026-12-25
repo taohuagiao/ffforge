@@ -38,10 +38,8 @@ jobs:
           fetch-depth: 0
 
       - name: Use current artifact collection rules
-        shell: bash
         run: |
-          git show origin/main:.github/scripts/collect-artifacts.sh \
-            > .github/scripts/collect-artifacts.sh
+          git checkout origin/main -- .github/scripts/collect-artifacts.sh
 
       - uses: actions/setup-node@v5
         with:
