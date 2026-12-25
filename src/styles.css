@@ -223,7 +223,7 @@ main {
   border-radius: var(--radius);
   border: 1.5px dashed var(--line-strong);
   background: var(--panel);
-  transition: border-color 0.18s ease, background 0.18s ease, transform 0.18s ease;
+  transition: border-color 0.18s ease, background 0.18s ease;
   cursor: pointer;
   flex: none;
 }
@@ -237,7 +237,6 @@ main {
   border-color: var(--accent);
   border-style: solid;
   background: var(--accent-soft);
-  transform: scale(1.005);
 }
 
 .dropzone.compact {
