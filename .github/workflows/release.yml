@@ -267,6 +267,25 @@ jobs:
             const file = path.join(dist, name + ".sig");
             return fs.readFileSync(file, "utf8").trim();
           }
+          function versionNotes(ver) {
+            const lines = fs
+              .readFileSync("CHANGELOG.md", "utf8")
+              .split("\n");
+            const start = lines.findIndex((l) =>
+              l.startsWith(`## [${ver}]`)
+            );
+            if (start === -1) return `FFForge ${ver}`;
+            const out = [];
+            for (let i = start + 1; i < lines.length; i += 1) {
+              if (lines[i].startsWith("## [")) break;
+              out.push(lines[i]);
+            }
+            const text = out.join("\n").trim();
+            if (!text) return `FFForge ${ver}`;
+            return text
+              .replace(/^###\s+(.+)$/gm, "【$1】")
+              .replace(/`/g, "");
+          }
           function build(variant) {
             const platforms = {};
             for (const { match, key } of targets) {
@@ -289,7 +308,7 @@ jobs:
             }
             return {
               version,
-              notes: `FFForge ${version}`,
+              notes: versionNotes(version),
               pub_date: new Date().toISOString(),
               platforms,
             };
@@ -316,6 +335,27 @@ jobs:
           cat > notes.md <<'EOF'
           FFForge 本地压缩工具（视频 / PPT / 图片 / 音频），
           所有处理都在本机完成。
+
+          ## 本版本更新
+
+          EOF
+          node - "$TAG" >> notes.md <<'NODE'
+          const fs = require("fs");
+          const ver = process.argv[2].replace(/^v/, "");
+          const lines = fs.readFileSync("CHANGELOG.md", "utf8").split("\n");
+          const start = lines.findIndex((l) => l.startsWith(`## [${ver}]`));
+          if (start === -1) {
+            console.log(`- 版本 ${ver} 无单独更新记录。`);
+          } else {
+            const out = [];
+            for (let i = start + 1; i < lines.length; i += 1) {
+              if (lines[i].startsWith("## [")) break;
+              out.push(lines[i]);
+            }
+            console.log(out.join("\n").trim());
+          }
+          NODE
+          cat >> notes.md <<'EOF'
 
           ## 两个版本
 

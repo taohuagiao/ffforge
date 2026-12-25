@@ -148,6 +148,10 @@ android/                 Android 原生工程（Kotlin + Compose + FFmpegKit）
 app-icon.png             应用图标源文件
 ```
 
+## 版本记录
+
+各版本更新内容见 [CHANGELOG.md](CHANGELOG.md)。
+
 ## 许可证
 
 [GPL-3.0-or-later](LICENSE)
