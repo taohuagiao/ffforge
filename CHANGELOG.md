@@ -2,6 +2,18 @@
 
 版本号遵循语义化版本（主版本.次版本.修订号）。
 
+## [1.3.13] - 2026-12-27
+
+### Fixed
+
+- Checking for updates no longer starts downloading automatically; the update card shows notes after a manual check, and clicking the button again starts downloading
+- Update notes stay visible while downloading and after the download finishes
+
+### 修复
+
+- 点击检查更新发现新版本后不再自动下载；手动检查后悬停卡片可查看简介，再次点击按钮才开始下载
+- 下载中和下载完成后更新简介保持显示
+
 ## [1.3.12] - 2026-12-27
 
 ### Changed

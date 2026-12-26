@@ -12,8 +12,8 @@ android {
         applicationId = "com.taohua.ffforge"
         minSdk = 24
         targetSdk = 35
-        versionCode = 18
-        versionName = "1.3.12"
+        versionCode = 19
+        versionName = "1.3.13"
     }
 
     buildTypes {
