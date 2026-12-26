@@ -2,6 +2,24 @@
 
 版本号遵循语义化版本（主版本.次版本.修订号）。
 
+## [1.3.4] - 2026-12-26
+
+### Added
+
+- Cancel download button while an update is downloading; cancelling stops the transfer and returns to the initial state
+
+### Fixed
+
+- Update notes now follow the interface language instead of always showing the English section first
+
+### 新增
+
+- 更新下载过程中新增「取消下载」按钮；取消后立即中止下载并回到初始状态
+
+### 修复
+
+- 更新简介现在跟随界面语言显示，不再总是先显示英文段落
+
 ## [1.3.3] - 2026-12-26
 
 ### Fixed

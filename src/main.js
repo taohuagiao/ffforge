@@ -55,11 +55,13 @@ const state = {
     total: null,
     error: "",
     dismissed: false,
+    cancelRequested: false,
   },
 };
 
 let nextId = 1;
 let toastTimer = 0;
+let mockDownloadCancelled = false;
 
 const els = {
   dropzone: document.getElementById("dropzone"),
@@ -604,6 +606,29 @@ function updateProgressLabel() {
   return t("update.downloadedSize", { downloaded: formatSize(u.downloaded) });
 }
 
+function localizedUpdateNotes(notes) {
+  const text = String(notes || "").trim();
+  if (!text) return "";
+  const sections = [];
+  let current = null;
+  for (const line of text.split("\n")) {
+    const heading = line.match(/^【([^】]+)】\s*$/);
+    if (heading) {
+      current = { zh: /[\u3400-\u9fff]/.test(heading[1]), lines: [line] };
+      sections.push(current);
+    } else if (current) {
+      current.lines.push(line);
+    }
+  }
+  if (!sections.length) return text;
+  const wantZh = !isEnglish();
+  const picked = sections
+    .filter((section) => section.zh === wantZh)
+    .map((section) => section.lines.join("\n").trim())
+    .filter(Boolean);
+  return picked.length ? picked.join("\n\n") : text;
+}
+
 function makeUpdateButton(kind, label, onClick) {
   const btn = el("button", `btn ${kind}`, label);
   btn.type = "button";
@@ -638,8 +663,9 @@ function renderUpdate() {
   if (u.phase === "installing") els.updateTitle.textContent = t("update.installingTitle");
   if (u.phase === "error") els.updateTitle.textContent = t("update.failedTitle");
 
-  els.updateNotes.hidden = !(u.phase === "available" && u.notes);
-  els.updateNotes.textContent = u.phase === "available" ? u.notes : "";
+  const notes = u.phase === "available" ? localizedUpdateNotes(u.notes) : "";
+  els.updateNotes.hidden = !notes;
+  els.updateNotes.textContent = notes;
 
   const showProgress = u.phase === "downloading" || u.phase === "downloaded";
   els.updateProgressWrap.hidden = !showProgress;
@@ -663,6 +689,7 @@ function renderUpdate() {
     actions.push(makeUpdateButton("primary", t("update.updateNow"), () => { startDownload(); }));
     actions.push(makeUpdateButton("ghost", t("update.later"), dismissUpdateCard));
   } else if (u.phase === "downloading") {
+    actions.push(makeUpdateButton("ghost", t("update.cancelDownload"), () => { cancelDownload(); }));
     actions.push(makeUpdateButton("ghost", t("update.backgroundDownload"), dismissUpdateCard));
   } else if (u.phase === "downloaded") {
     actions.push(makeUpdateButton("primary", t("update.installNow"), () => { installUpdate(); }));
@@ -694,17 +721,44 @@ async function startDownload() {
   u.total = null;
   u.error = "";
   u.dismissed = false;
+  u.cancelRequested = false;
   renderUpdate();
   try {
     const res = await invoke("download_update");
+    if (u.cancelRequested) {
+      u.cancelRequested = false;
+      try {
+        await invoke("discard_update");
+      } catch {
+        // ignore
+      }
+      resetUpdateState();
+      renderUpdate();
+      return;
+    }
     u.version = res?.version || u.version;
     u.downloaded = u.total || u.downloaded;
     u.phase = "downloaded";
   } catch (err) {
-    u.phase = "error";
-    u.error = String(err);
+    if (u.cancelRequested) {
+      resetUpdateState();
+    } else {
+      u.phase = "error";
+      u.error = String(err);
+    }
   }
   renderUpdate();
+}
+
+async function cancelDownload() {
+  const u = state.update;
+  if (u.phase !== "downloading" || u.cancelRequested) return;
+  u.cancelRequested = true;
+  try {
+    await invoke("cancel_update");
+  } catch {
+    // ignore; the pending download settles the UI
+  }
 }
 
 async function installUpdate() {
@@ -746,6 +800,7 @@ function resetUpdateState() {
     total: null,
     error: "",
     dismissed: false,
+    cancelRequested: false,
   };
 }
 
@@ -977,25 +1032,31 @@ async function mockInvoke(cmd, args) {
     await sleep(250);
     return {
       available: true,
-      current: "1.3.3",
-      version: "1.3.4",
-      notes: t("mock.updateNotes"),
+      current: "1.3.4",
+      version: "1.3.5",
+      notes: "【Added】\n\n- Cancel download button while an update is downloading; cancelling stops the transfer and returns to the initial state\n\n【Fixed】\n\n- Update notes now follow the interface language instead of always showing the English section first\n\n【新增】\n\n- 更新下载过程中新增「取消下载」按钮；取消后立即中止下载并回到初始状态\n\n【修复】\n\n- 更新简介现在跟随界面语言显示，不再总是先显示英文段落",
       date: "",
     };
   }
   if (cmd === "download_update") {
+    mockDownloadCancelled = false;
     const total = 24 * 1024 * 1024;
     for (let i = 1; i <= 24; i += 1) {
       await sleep(80);
+      if (mockDownloadCancelled) throw new Error("下载已取消");
       onUpdateProgress({ downloaded: Math.round((total * i) / 24), total });
     }
     return {
       available: true,
-      current: "1.3.3",
-      version: "1.3.4",
+      current: "1.3.4",
+      version: "1.3.5",
       notes: "",
       date: "",
     };
+  }
+  if (cmd === "cancel_update") {
+    mockDownloadCancelled = true;
+    return null;
   }
   if (cmd === "install_update") {
     await sleep(500);

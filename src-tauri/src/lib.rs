@@ -43,6 +43,7 @@ pub struct ConvertTargets {
 #[derive(Default)]
 struct UpdateState {
     downloaded: Mutex<Option<DownloadedUpdate>>,
+    download_abort: Mutex<Option<Box<dyn Fn() + Send + Sync>>>,
 }
 
 struct DownloadedUpdate {
@@ -1074,39 +1075,61 @@ async fn download_update(
             });
         }
     }
-    let updater = build_updater(&app)?;
-    let mut update = updater
-        .check()
-        .await
-        .map_err(|e| e.to_string())?
-        .ok_or_else(|| "当前已是最新版本".to_string())?;
-    update.timeout = Some(std::time::Duration::from_secs(1800));
-    let version = update.version.clone();
-    let progress_app = app.clone();
-    let mut downloaded: u64 = 0;
-    let bytes = update
-        .download(
-            move |chunk, total| {
-                downloaded += chunk as u64;
-                let _ = progress_app.emit(
-                    "update-progress",
-                    UpdateProgress { downloaded, total },
-                );
-            },
-            || {},
-        )
-        .await
-        .map_err(|e| e.to_string())?;
-    update.verify(&bytes).map_err(|e| e.to_string())?;
+    let task = {
+        let mut guard = state
+            .download_abort
+            .lock()
+            .map_err(|_| "更新状态不可用".to_string())?;
+        if guard.is_some() {
+            return Err("已有更新任务正在进行".to_string());
+        }
+        let updater = build_updater(&app)?;
+        let progress_app = app.clone();
+        let task = tauri::async_runtime::spawn(async move {
+            let mut update = updater
+                .check()
+                .await
+                .map_err(|e| e.to_string())?
+                .ok_or_else(|| "当前已是最新版本".to_string())?;
+            update.timeout = Some(std::time::Duration::from_secs(1800));
+            let version = update.version.clone();
+            let mut downloaded: u64 = 0;
+            let bytes = update
+                .download(
+                    move |chunk, total| {
+                        downloaded += chunk as u64;
+                        let _ = progress_app.emit(
+                            "update-progress",
+                            UpdateProgress { downloaded, total },
+                        );
+                    },
+                    || {},
+                )
+                .await
+                .map_err(|e| e.to_string())?;
+            update.verify(&bytes).map_err(|e| e.to_string())?;
+            Ok::<DownloadedUpdate, String>(DownloadedUpdate { version, bytes })
+        });
+        let abort = task.inner().abort_handle();
+        *guard = Some(Box::new(move || abort.abort()));
+        task
+    };
+    let result = task.await;
+    if let Ok(mut guard) = state.download_abort.lock() {
+        *guard = None;
+    }
+    let done = match result {
+        Ok(Ok(done)) => done,
+        Ok(Err(e)) => return Err(e),
+        Err(e) => return Err(e.to_string()),
+    };
+    let version = done.version.clone();
     {
         let mut guard = state
             .downloaded
             .lock()
             .map_err(|_| "更新状态不可用".to_string())?;
-        *guard = Some(DownloadedUpdate {
-            version: version.clone(),
-            bytes,
-        });
+        *guard = Some(done);
     }
     Ok(UpdateStatus {
         available: true,
@@ -1196,6 +1219,15 @@ fn rpm_update_command(path: &Path) -> Command {
     let mut cmd = Command::new("pkexec");
     cmd.arg("rpm").arg("-U").arg("--nosignature").arg(path);
     cmd
+}
+
+#[tauri::command]
+fn cancel_update(state: tauri::State<'_, UpdateState>) {
+    if let Ok(mut guard) = state.download_abort.lock() {
+        if let Some(abort) = guard.take() {
+            abort();
+        }
+    }
 }
 
 #[tauri::command]
@@ -1486,6 +1518,7 @@ pub fn run() {
             convert_targets,
             check_update,
             download_update,
+            cancel_update,
             install_update,
             discard_update
         ])
