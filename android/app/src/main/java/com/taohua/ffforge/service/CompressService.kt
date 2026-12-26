@@ -20,6 +20,7 @@ import com.taohua.ffforge.R
 import com.taohua.ffforge.core.AppState
 import com.taohua.ffforge.core.FFForgeAppHost
 import com.taohua.ffforge.core.ItemStatus
+import com.taohua.ffforge.core.Lang
 import com.taohua.ffforge.core.formatSize
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -104,14 +105,21 @@ class CompressService : Service() {
             val saved = state.items
                 .filter { it.status == ItemStatus.DONE }
                 .sumOf { (it.resultBefore - it.resultAfter).coerceAtLeast(0L) }
-            val text = if (saved > 0) {
-                "已处理 $processed 个文件，节省 ${formatSize(saved)}"
+            val savedLabel = if (saved > 0) {
+                Lang.t(
+                    "，节省 ${formatSize(saved)}",
+                    ", saved ${formatSize(saved)}",
+                )
             } else {
-                "已处理 $processed 个文件"
+                ""
             }
+            val text = Lang.t(
+                "已处理 $processed 个文件$savedLabel",
+                "Processed $processed ${if (processed == 1) "file" else "files"}$savedLabel",
+            )
             val notification = NotificationCompat.Builder(this, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_stat_ffforge)
-                .setContentTitle("FFForge 压缩完成")
+                .setContentTitle(Lang.t("FFForge 压缩完成", "FFForge compression complete"))
                 .setContentText(text)
                 .setOnlyAlertOnce(true)
                 .setAutoCancel(true)
@@ -130,17 +138,25 @@ class CompressService : Service() {
             it.status == ItemStatus.RUNNING || it.isRunnable
         }
         val text = if (running != null) {
-            val stage = running.stage.ifBlank { "压缩中" }
-            "$stage · ${running.name} · 剩余 $remaining 个"
+            val stage = running.stage.ifBlank {
+                Lang.t("压缩中", "Compressing")
+            }
+            Lang.t(
+                "$stage · ${running.name} · 剩余 $remaining 个",
+                "$stage · ${running.name} · $remaining remaining",
+            )
         } else {
-            "准备开始压缩 · 剩余 $remaining 个"
+            Lang.t(
+                "准备开始压缩 · 剩余 $remaining 个",
+                "Preparing to compress · $remaining remaining",
+            )
         }
         val percent = running?.progress?.let {
             (it * 100f).toInt().coerceIn(0, 100)
         }
         val builder = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_ffforge)
-            .setContentTitle("FFForge 正在压缩")
+            .setContentTitle(Lang.t("FFForge 正在压缩", "FFForge is compressing"))
             .setContentText(text)
             .setOnlyAlertOnce(true)
             .setOngoing(true)
@@ -148,7 +164,7 @@ class CompressService : Service() {
             .setContentIntent(contentIntent())
             .addAction(
                 R.drawable.ic_stat_ffforge,
-                "取消",
+                Lang.t("取消", "Cancel"),
                 cancelIntent(),
             )
         if (percent == null) {
@@ -199,10 +215,13 @@ class CompressService : Service() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val channel = NotificationChannel(
             CHANNEL_ID,
-            "压缩任务",
+            Lang.t("压缩任务", "Compression jobs"),
             NotificationManager.IMPORTANCE_LOW,
         ).apply {
-            description = "显示压缩进度和完成结果"
+            description = Lang.t(
+                "显示压缩进度和完成结果",
+                "Shows compression progress and results",
+            )
             setShowBadge(false)
         }
         getSystemService(NotificationManager::class.java)

@@ -2,11 +2,36 @@
 
 版本号遵循语义化版本（主版本.次版本.修订号）。
 
-## [未发布]
+## [1.3.0] - 2026-12-26
+
+### Added
+
+- Bilingual interface: switch between Chinese and English in the top bar on desktop and Android; Chinese remains the default
+- Appearance switch on desktop and Android: Auto (follow system), Light, and Dark; the choice is saved locally
+- `README_EN.md` English documentation
+
+### Fixed
+
+- Update card now uses the correct light/dark theme colors instead of a white background with dark text
+
+### Changed
+
+- Trimmed release artifacts: Windows ships `-setup.exe` and `portable.zip` only; Android ships `arm64-v8a` only
+- Existing v1.0.0 / v1.1.0 releases no longer include macOS `.dmg` assets
+
+### 新增
+
+- 中英双语界面：桌面端与 Android 顶栏可一键切换中文 / English，默认中文
+- 桌面端与 Android 主题切换：自动（跟随系统）/ 浅色 / 深色，本地记忆选择
+- 新增英文文档 `README_EN.md`
+
+### 修复
+
+- 修复「检查更新」卡片在亮暗主题下配色错误（白底黑字）的问题
 
 ### 变更
 
-- 精简发布产物：Windows 不再提供 msi（保留 `-setup.exe` 与 portable zip），Android 仅保留 `arm64-v8a`
+- 精简发布产物：Windows 仅保留 `-setup.exe` 与 portable zip，Android 仅保留 `arm64-v8a`
 - 现有 v1.0.0 / v1.1.0 Release 移除 macOS `.dmg` 资产与说明
 
 ## [1.2.1] - 2026-12-25

@@ -38,7 +38,7 @@ object Compressor {
         return CompressOutcome(
             outputFile = output,
             resultName = compressedName(item.name, "mp4"),
-            message = "视频已压缩为 MP4",
+            message = Lang.t("视频已压缩为 MP4", "Video compressed to MP4"),
         )
     }
 
@@ -61,7 +61,11 @@ object Compressor {
         return CompressOutcome(
             outputFile = output,
             resultName = compressedName(item.name, outExt),
-            message = if (keepMp3) "音频已压缩" else "音频已转为 M4A",
+            message = if (keepMp3) {
+                Lang.t("音频已压缩", "Audio compressed")
+            } else {
+                Lang.t("音频已转为 M4A", "Audio converted to M4A")
+            },
         )
     }
 
@@ -74,16 +78,16 @@ object Compressor {
     ): CompressOutcome {
         onProgress(null)
         val (outExt, message) = when (item.extension) {
-            "jpg", "jpeg", "jfif" -> "jpg" to "图片已压缩"
+            "jpg", "jpeg", "jfif" -> "jpg" to Lang.t("图片已压缩", "Image compressed")
             "png" -> if (Ffmpeg.hasAlpha(input)) {
-                "png" to "PNG 已压缩"
+                "png" to Lang.t("PNG 已压缩", "PNG compressed")
             } else {
-                "jpg" to "PNG 已转为 JPG"
+                "jpg" to Lang.t("PNG 已转为 JPG", "PNG converted to JPG")
             }
-            "webp" -> "webp" to "图片已压缩"
-            "gif" -> "gif" to "GIF 已压缩"
+            "webp" -> "webp" to Lang.t("图片已压缩", "Image compressed")
+            "gif" -> "gif" to Lang.t("GIF 已压缩", "GIF compressed")
             "bmp", "tif", "tiff", "avif", "ico", "apng", "psd" ->
-                "jpg" to "图片已转为 JPG"
+                "jpg" to Lang.t("图片已转为 JPG", "Image converted to JPG")
             else -> throw ProcessFailure(unsupportedMessage(item.name))
         }
         val output = File(workDir, "out.$outExt")

@@ -50,6 +50,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -70,6 +71,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.taohua.ffforge.core.AppLanguage
 import com.taohua.ffforge.core.AppState
 import com.taohua.ffforge.core.CompressManager
 import com.taohua.ffforge.core.FileKind
@@ -77,13 +79,24 @@ import com.taohua.ffforge.core.ItemStatus
 import com.taohua.ffforge.core.Level
 import com.taohua.ffforge.core.OutputStore
 import com.taohua.ffforge.core.QueueItem
+import com.taohua.ffforge.core.ThemeMode
 import com.taohua.ffforge.core.formatSize
 import com.taohua.ffforge.core.mimeOf
 import com.taohua.ffforge.core.savingPercent
 import kotlinx.coroutines.launch
 
+val LocalAppLanguage = staticCompositionLocalOf { AppLanguage.ZH }
+
+private fun tr(language: AppLanguage, zh: String, en: String): String =
+    if (language == AppLanguage.EN) en else zh
+
 @Composable
-fun App(manager: CompressManager) {
+fun App(
+    manager: CompressManager,
+    themeMode: ThemeMode,
+    onCycleTheme: () -> Unit,
+    onToggleLanguage: () -> Unit,
+) {
     val state by manager.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -200,7 +213,12 @@ fun App(manager: CompressManager) {
                     .padding(top = 10.dp, bottom = 20.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                Header(version = state.ffmpegVersion)
+                Header(
+                    version = state.ffmpegVersion,
+                    themeMode = themeMode,
+                    onCycleTheme = onCycleTheme,
+                    onToggleLanguage = onToggleLanguage,
+                )
                 Dropzone(
                     enabled = !state.isRunning,
                     onClick = launchPicker,
@@ -222,8 +240,14 @@ fun App(manager: CompressManager) {
 }
 
 @Composable
-private fun Header(version: String) {
+private fun Header(
+    version: String,
+    themeMode: ThemeMode,
+    onCycleTheme: () -> Unit,
+    onToggleLanguage: () -> Unit,
+) {
     val colors = ForgeTheme.colors
+    val language = LocalAppLanguage.current
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -264,15 +288,36 @@ private fun Header(version: String) {
                 color = colors.ink,
             )
             Text(
-                text = "本地压缩 · 视频 / 图片 / 音频 / PPT",
+                text = tr(
+                    language,
+                    "本地压缩 · 视频 / 图片 / 音频 / PPT",
+                    "Compress locally · Video / Image / Audio / PPT",
+                ),
                 fontSize = 11.5.sp,
                 color = colors.muted,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.padding(top = 4.dp),
+            ) {
+                HeaderChip(
+                    text = when (themeMode) {
+                        ThemeMode.AUTO -> tr(language, "自动", "Auto")
+                        ThemeMode.LIGHT -> tr(language, "浅色", "Light")
+                        ThemeMode.DARK -> tr(language, "深色", "Dark")
+                    },
+                    onClick = onCycleTheme,
+                )
+                HeaderChip(
+                    text = if (language == AppLanguage.EN) "中文" else "EN",
+                    onClick = onToggleLanguage,
+                )
+            }
         }
         val chipText = if (version.isBlank()) {
-            "内置 FFmpeg"
+            tr(language, "内置 FFmpeg", "Built-in FFmpeg")
         } else {
             "FFmpeg $version"
         }
@@ -310,6 +355,30 @@ private fun Header(version: String) {
     }
 }
 
+@Composable
+private fun HeaderChip(
+    text: String,
+    onClick: () -> Unit,
+) {
+    val colors = ForgeTheme.colors
+    val shape = RoundedCornerShape(999.dp)
+    Box(
+        modifier = Modifier
+            .clip(shape)
+            .background(colors.panelSoft)
+            .border(1.dp, colors.line, shape)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 9.dp, vertical = 4.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = text,
+            fontSize = 11.sp,
+            color = colors.muted,
+        )
+    }
+}
+
 private object ForgeThemeTypography {
     val brand = androidx.compose.ui.text.TextStyle(
         fontSize = 23.sp,
@@ -325,6 +394,7 @@ private fun Dropzone(
     onClick: () -> Unit,
 ) {
     val colors = ForgeTheme.colors
+    val language = LocalAppLanguage.current
     val shape = RoundedCornerShape(16.dp)
     val alpha = if (enabled) 1f else 0.55f
     Box(
@@ -378,13 +448,17 @@ private fun Dropzone(
                 )
             }
             Text(
-                text = "添加文件",
+                text = tr(language, "添加文件", "Add files"),
                 fontSize = 15.sp,
                 fontWeight = FontWeight.Medium,
                 color = colors.ink.copy(alpha = alpha),
             )
             Text(
-                text = "支持视频、图片、音频、PPTX，可一次多选",
+                text = tr(
+                    language,
+                    "支持视频、图片、音频、PPTX，可一次多选",
+                    "Supports video, images, audio and PPTX; pick multiple at once",
+                ),
                 fontSize = 12.sp,
                 color = colors.muted.copy(alpha = alpha),
                 textAlign = TextAlign.Center,
@@ -400,13 +474,14 @@ private fun LevelSelector(
     onSelect: (Level) -> Unit,
 ) {
     val colors = ForgeTheme.colors
+    val language = LocalAppLanguage.current
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = "压缩强度",
+                text = tr(language, "压缩强度", "Compression level"),
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Medium,
                 color = colors.muted,
@@ -415,13 +490,21 @@ private fun LevelSelector(
             )
             if (enabled) {
                 Text(
-                    text = "作用于队列中的全部文件",
+                    text = tr(
+                        language,
+                        "作用于队列中的全部文件",
+                        "Applies to all files in the queue",
+                    ),
                     fontSize = 11.sp,
                     color = colors.muted.copy(alpha = 0.8f),
                 )
             } else {
                 Text(
-                    text = "压缩中不可更改",
+                    text = tr(
+                        language,
+                        "压缩中不可更改",
+                        "Locked while compressing",
+                    ),
                     fontSize = 11.sp,
                     color = colors.muted.copy(alpha = 0.8f),
                 )
@@ -459,7 +542,7 @@ private fun LevelSelector(
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
-                        text = level.label,
+                        text = remember(language) { level.label },
                         fontSize = 14.sp,
                         fontWeight = if (isSelected) {
                             FontWeight.SemiBold
@@ -480,7 +563,7 @@ private fun LevelSelector(
             }
         }
         Text(
-            text = selected.desc,
+            text = remember(language) { selected.desc },
             fontSize = 12.sp,
             color = colors.muted,
         )
@@ -495,13 +578,14 @@ private fun QueueSection(
     onOpen: (QueueItem) -> Unit,
 ) {
     val colors = ForgeTheme.colors
+    val language = LocalAppLanguage.current
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = "文件队列",
+                text = tr(language, "文件队列", "File queue"),
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Medium,
                 color = colors.muted,
@@ -510,7 +594,11 @@ private fun QueueSection(
             )
             if (items.isNotEmpty()) {
                 Text(
-                    text = "${items.size} 个文件",
+                    text = if (items.size == 1) {
+                        tr(language, "1 个文件", "1 file")
+                    } else {
+                        tr(language, "${items.size} 个文件", "${items.size} files")
+                    },
                     fontFamily = ForgeTheme.mono,
                     fontSize = 11.sp,
                     color = colors.muted,
@@ -539,6 +627,7 @@ private fun QueueSection(
 @Composable
 private fun EmptyQueue() {
     val colors = ForgeTheme.colors
+    val language = LocalAppLanguage.current
     val shape = RoundedCornerShape(16.dp)
     Column(
         modifier = Modifier
@@ -551,13 +640,17 @@ private fun EmptyQueue() {
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Text(
-            text = "还没有文件",
+            text = tr(language, "还没有文件", "No files yet"),
             fontSize = 14.sp,
             fontWeight = FontWeight.Medium,
             color = colors.ink,
         )
         Text(
-            text = "点击上方「添加文件」选择要压缩的文件。\n所有处理都在本机完成，文件不会上传。",
+            text = tr(
+                language,
+                "点击上方「添加文件」选择要压缩的文件。\n所有处理都在本机完成，文件不会上传。",
+                "Tap \"Add files\" above to choose files to compress.\nEverything runs on this device — files are never uploaded.",
+            ),
             fontSize = 12.sp,
             lineHeight = 18.sp,
             color = colors.muted,
@@ -574,6 +667,7 @@ private fun QueueCard(
     onOpen: () -> Unit,
 ) {
     val colors = ForgeTheme.colors
+    val language = LocalAppLanguage.current
     val shape = RoundedCornerShape(16.dp)
     val unsupported = item.kind == FileKind.UNSUPPORTED ||
         item.invalidMessage.isNotEmpty()
@@ -616,7 +710,7 @@ private fun QueueCard(
                     text = if (item.size > 0) {
                         formatSize(item.size)
                     } else {
-                        "大小未知"
+                        tr(language, "大小未知", "Unknown size")
                     },
                     fontFamily = ForgeTheme.mono,
                     fontSize = 11.sp,
@@ -633,7 +727,11 @@ private fun QueueCard(
                 ) {
                     Icon(
                         imageVector = Icons.Filled.Close,
-                        contentDescription = "移除 ${item.name}",
+                        contentDescription = tr(
+                            language,
+                            "移除 ${item.name}",
+                            "Remove ${item.name}",
+                        ),
                         tint = colors.muted,
                         modifier = Modifier.size(16.dp),
                     )
@@ -654,7 +752,7 @@ private fun QueueCard(
                     )
                     Text(
                         text = item.invalidMessage.ifBlank {
-                            "暂不支持此文件"
+                            tr(language, "暂不支持此文件", "Unsupported file")
                         },
                         fontSize = 12.sp,
                         color = colors.warn,
@@ -668,7 +766,9 @@ private fun QueueCard(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            text = item.stage.ifBlank { "压缩中" },
+                            text = item.stage.ifBlank {
+                                tr(language, "压缩中", "Compressing")
+                            },
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Medium,
                             color = colors.accent,
@@ -703,7 +803,11 @@ private fun QueueCard(
                     )
                     Text(
                         text = item.resultMessage.ifBlank {
-                            "已接近最优，保留原文件"
+                            tr(
+                                language,
+                                "已接近最优，保留原文件",
+                                "Already near optimal — original kept",
+                            )
                         },
                         fontSize = 12.sp,
                         color = colors.muted,
@@ -711,7 +815,7 @@ private fun QueueCard(
                     )
                     if (item.resultUri != null) {
                         SmallActionButton(
-                            text = "打开原件",
+                            text = tr(language, "打开原件", "Open original"),
                             onClick = onOpen,
                         )
                     }
@@ -729,7 +833,9 @@ private fun QueueCard(
                         modifier = Modifier.size(15.dp),
                     )
                     Text(
-                        text = item.resultMessage.ifBlank { "处理失败" },
+                        text = item.resultMessage.ifBlank {
+                            tr(language, "处理失败", "Processing failed")
+                        },
                         fontSize = 12.sp,
                         color = colors.danger,
                         modifier = Modifier.weight(1f),
@@ -738,7 +844,7 @@ private fun QueueCard(
             }
             else -> {
                 Text(
-                    text = "等待压缩",
+                    text = tr(language, "等待压缩", "Waiting"),
                     fontSize = 12.sp,
                     color = colors.muted,
                 )
@@ -753,6 +859,7 @@ private fun DoneDetails(
     onOpen: () -> Unit,
 ) {
     val colors = ForgeTheme.colors
+    val language = LocalAppLanguage.current
     val saved = (item.resultBefore - item.resultAfter).coerceAtLeast(0L)
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(
@@ -767,7 +874,9 @@ private fun DoneDetails(
                 modifier = Modifier.size(15.dp),
             )
             Text(
-                text = item.resultMessage.ifBlank { "压缩完成" },
+                text = item.resultMessage.ifBlank {
+                    tr(language, "压缩完成", "Compression complete")
+                },
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Medium,
                 color = colors.success,
@@ -780,7 +889,8 @@ private fun DoneDetails(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(
-                text = "节省 ${formatSize(saved)} " +
+                text = tr(language, "节省 ", "Saved ") +
+                    "${formatSize(saved)} " +
                     "(${savingPercent(saved, item.resultBefore)}%)",
                 fontFamily = ForgeTheme.mono,
                 fontSize = 11.sp,
@@ -788,11 +898,18 @@ private fun DoneDetails(
                 modifier = Modifier.weight(1f),
             )
             if (item.resultUri != null) {
-                SmallActionButton(text = "打开", onClick = onOpen)
+                SmallActionButton(
+                    text = tr(language, "打开", "Open"),
+                    onClick = onOpen,
+                )
             }
         }
         Text(
-            text = "已保存到 下载/FFForge/${item.resultName}",
+            text = tr(
+                language,
+                "已保存到 下载/FFForge/${item.resultName}",
+                "Saved to Downloads/FFForge/${item.resultName}",
+            ),
             fontSize = 11.sp,
             color = colors.muted,
             maxLines = 1,
@@ -804,6 +921,8 @@ private fun DoneDetails(
 @Composable
 private fun KindBadge(kind: FileKind) {
     val colors = ForgeTheme.colors
+    val language = LocalAppLanguage.current
+    val label = remember(language) { kind.label }
     val unsupported = kind == FileKind.UNSUPPORTED
     val textColor = if (unsupported) colors.warn else colors.accent
     val bg = if (unsupported) colors.warnSoft else colors.accentSoft
@@ -814,7 +933,7 @@ private fun KindBadge(kind: FileKind) {
             .padding(horizontal = 7.dp, vertical = 3.dp),
     ) {
         Text(
-            text = kind.label,
+            text = label,
             fontSize = 10.sp,
             fontFamily = ForgeTheme.mono,
             fontWeight = FontWeight.Medium,
@@ -876,6 +995,7 @@ private fun BottomBar(
     onClear: () -> Unit,
 ) {
     val colors = ForgeTheme.colors
+    val language = LocalAppLanguage.current
     val items = state.items
     val totalSize = items.sumOf { it.size }
     val done = items.filter { it.status == ItemStatus.DONE }
@@ -909,20 +1029,44 @@ private fun BottomBar(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
+                val countLabel = if (items.size == 1) {
+                    tr(language, "1 个文件", "1 file")
+                } else {
+                    tr(language, "${items.size} 个文件", "${items.size} files")
+                }
                 Text(
-                    text = "共 ${items.size} 个文件 · " +
-                        "总大小 ${formatSize(totalSize)}",
+                    text = tr(
+                        language,
+                        "共 $countLabel · 总大小 ${formatSize(totalSize)}",
+                        "$countLabel · Total ${formatSize(totalSize)}",
+                    ),
                     fontSize = 12.sp,
                     color = colors.muted,
                 )
                 val secondary = when {
-                    state.isRunning -> "正在压缩 · 剩余 $remaining 个"
-                    saved > 0 -> "已节省 ${formatSize(saved)} " +
+                    state.isRunning -> tr(
+                        language,
+                        "正在压缩 · 剩余 $remaining 个",
+                        "Compressing · $remaining remaining",
+                    )
+                    saved > 0 -> tr(language, "已节省 ", "Saved ") +
+                        "${formatSize(saved)} " +
                         "(${savingPercent(saved, savedBefore)}%)"
-                    allBlocked -> "请移除不支持的文件"
-                    keptCount > 0 && keptCount == items.size ->
-                        "文件已接近最优，已保留原文件"
-                    else -> "本地处理，不上传"
+                    allBlocked -> tr(
+                        language,
+                        "请移除不支持的文件",
+                        "Remove unsupported files",
+                    )
+                    keptCount > 0 && keptCount == items.size -> tr(
+                        language,
+                        "文件已接近最优，已保留原文件",
+                        "Files are near optimal — originals kept",
+                    )
+                    else -> tr(
+                        language,
+                        "本地处理，不上传",
+                        "Processed locally — nothing uploaded",
+                    )
                 }
                 val secondaryColor = when {
                     state.isRunning -> colors.accent
@@ -954,7 +1098,7 @@ private fun BottomBar(
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
-                        text = "清空",
+                        text = tr(language, "清空", "Clear"),
                         fontSize = 13.sp,
                         color = colors.muted,
                     )
@@ -967,9 +1111,9 @@ private fun BottomBar(
             else -> hasRunnable
         }
         val primaryLabel = when {
-            state.isRunning -> "取消压缩"
-            items.isEmpty() -> "添加文件"
-            else -> "开始压缩"
+            state.isRunning -> tr(language, "取消压缩", "Cancel")
+            items.isEmpty() -> tr(language, "添加文件", "Add files")
+            else -> tr(language, "开始压缩", "Start")
         }
         Button(
             onClick = onPrimary,

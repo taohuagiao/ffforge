@@ -115,13 +115,20 @@ object OutputStore {
         }
         val collection = MediaStore.Downloads.EXTERNAL_CONTENT_URI
         val uri = resolver.insert(collection, values)
-            ?: throw IOException("无法在下载目录创建输出文件")
+            ?: throw IOException(
+                Lang.t(
+                    "无法在下载目录创建输出文件",
+                    "Cannot create output file in Downloads",
+                ),
+            )
         try {
             copyWithCancel(
                 source = source,
                 openTarget = {
                     resolver.openOutputStream(uri)
-                        ?: throw IOException("无法写入输出文件")
+                        ?: throw IOException(
+                            Lang.t("无法写入输出文件", "Cannot write output file"),
+                        )
                 },
                 isCancelled = isCancelled,
             )
@@ -129,7 +136,11 @@ object OutputStore {
                 put(MediaStore.Downloads.IS_PENDING, 0)
             }
             resolver.update(uri, done, null, null)
-            SavedFile(uri, candidate, "下载/$FOLDER")
+            SavedFile(
+                uri,
+                candidate,
+                Lang.t("下载/$FOLDER", "Downloads/$FOLDER"),
+            )
         } catch (e: Exception) {
             runCatching { resolver.delete(uri, null, null) }
             throw e
@@ -169,14 +180,21 @@ object OutputStore {
         isCancelled: () -> Boolean,
     ): SavedFile = withContext(Dispatchers.IO) {
         if (Environment.getExternalStorageState() != Environment.MEDIA_MOUNTED) {
-            throw IOException("外部存储不可用，无法保存到下载目录")
+            throw IOException(
+                Lang.t(
+                    "外部存储不可用，无法保存到下载目录",
+                    "External storage is unavailable; cannot save to Downloads",
+                ),
+            )
         }
         val base = Environment.getExternalStoragePublicDirectory(
             Environment.DIRECTORY_DOWNLOADS,
         )
         val dir = File(base, FOLDER)
         if (!dir.isDirectory && !dir.mkdirs()) {
-            throw IOException("无法创建下载目录")
+            throw IOException(
+                Lang.t("无法创建下载目录", "Cannot create the Downloads folder"),
+            )
         }
         val target = uniqueFile(dir, desiredName)
         try {
@@ -200,7 +218,11 @@ object OutputStore {
             "${context.packageName}.fileprovider",
             target,
         )
-        SavedFile(uri, target.name, "下载/$FOLDER")
+        SavedFile(
+            uri,
+            target.name,
+            Lang.t("下载/$FOLDER", "Downloads/$FOLDER"),
+        )
     }
 
     fun open(context: Context, uri: Uri, mimeType: String): String? {
@@ -213,9 +235,15 @@ object OutputStore {
             context.startActivity(intent)
             null
         } catch (_: ActivityNotFoundException) {
-            "没有可打开此文件的应用"
+            Lang.t(
+                "没有可打开此文件的应用",
+                "No app can open this file",
+            )
         } catch (_: SecurityException) {
-            "无法打开文件：没有访问权限"
+            Lang.t(
+                "无法打开文件：没有访问权限",
+                "Cannot open file: permission denied",
+            )
         }
     }
 

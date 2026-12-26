@@ -43,7 +43,10 @@ object PptxCompressor {
                 ZipFile(input)
             } catch (e: IOException) {
                 throw ProcessFailure(
-                    "无法读取 PPTX（不是有效的压缩包）：${e.message ?: "格式错误"}",
+                    Lang.t(
+                        "无法读取 PPTX（不是有效的压缩包）：${e.message ?: "格式错误"}",
+                        "Cannot read PPTX (not a valid archive): ${e.message ?: "format error"}",
+                    ),
                 )
             }
             archive.use { zip ->
@@ -127,14 +130,22 @@ object PptxCompressor {
                     }
                     zos.finish()
                 }
-                "PPT 内嵌媒体已压缩（$changed/$total 项变小）"
+                Lang.t(
+                    "PPT 内嵌媒体已压缩（$changed/$total 项变小）",
+                    "PPT embedded media compressed ($changed/$total items smaller)",
+                )
             }
         } catch (e: ProcessFailure) {
             throw e
         } catch (e: CancellationException) {
             throw e
         } catch (e: IOException) {
-            throw ProcessFailure("PPT 压缩失败：${e.message ?: "写入错误"}")
+            throw ProcessFailure(
+                Lang.t(
+                    "PPT 压缩失败：${e.message ?: "写入错误"}",
+                    "PPT compression failed: ${e.message ?: "write error"}",
+                ),
+            )
         }
     }
 

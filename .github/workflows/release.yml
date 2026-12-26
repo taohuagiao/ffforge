@@ -398,12 +398,22 @@ jobs:
             f.endsWith("-android-arm64-v8a.apk")
           );
           const out = [
-            "FFForge 本地压缩工具（视频 / PPT / 图片 / 音频），",
-            "所有处理都在本机完成。",
+            "FFForge is a local compression and format conversion tool " +
+              "for video, PPT, images, and audio.",
+            "All processing happens on your device.",
             "",
-            "## 本版本更新",
+            "## What's new / 本版本更新",
             "",
-            versionBody() || `- 版本 ${ver} 无单独更新记录。`,
+            versionBody() ||
+              `- Version ${ver} has no separate changelog entry.`,
+            "",
+            "## Two variants",
+            "",
+            "- **Full** (`full` in filename): bundles static ffmpeg and " +
+              "works out of the box.",
+            "- **Slim** (`slim` in filename): smaller, no bundled ffmpeg;",
+            "  requires system ffmpeg or `FFFORGE_FFMPEG` pointing to " +
+              "the executable.",
             "",
             "## 两个版本",
             "",
@@ -412,15 +422,39 @@ jobs:
             "  需要系统已安装 ffmpeg，或设置环境变量 `FFFORGE_FFMPEG`",
             "  指向 ffmpeg 可执行文件。",
             "",
-            "## 各平台产物",
+            "## Platforms / 各平台产物",
             "",
-            "| 平台 | 文件 |",
+            "| Platform / 平台 | Files / 文件 |",
             "| --- | --- |",
-            "| Linux x64 | `.deb`、`.rpm`、`.AppImage` |",
-            "| Windows x64 | `-setup.exe`、`portable.zip` |",
+            "| Linux x64 | `.deb`, `.rpm`, `.AppImage` |",
+            "| Windows x64 | `-setup.exe`, `portable.zip` |",
           ];
           if (hasAndroid) out.push("| Android | `arm64-v8a.apk` |");
           out.push(
+            "",
+            "## Notes",
+            "",
+            "- Supported: video (mp4/mov/mkv/avi/webm, etc.), " +
+              "PPTX/PPTM (embedded media recompression),",
+            "  images (jpg/png/webp, etc.), audio (mp3/wav/flac/m4a, etc.)."
+          );
+          if (hasAndroid) {
+            out.push(
+              "- Android is built with native Kotlin + Jetpack Compose + " +
+                "FFmpegKit Full-GPL",
+              "  with FFmpeg bundled; outputs go to Downloads/FFForge.",
+              "  APKs use a test signing key: allow unknown app installs, " +
+                "and uninstall",
+              "  older builds first if their signature differs."
+            );
+          }
+          out.push(
+            "- Windows installers are unsigned; SmartScreen may warn — " +
+              "choose \"Run anyway\".",
+            "- Bundled ffmpeg comes from",
+            "  [ffmpeg-static](https://github.com/eugeneware/ffmpeg-static) " +
+              "(GPL);",
+            "  FFForge itself is released under GPL-3.0-or-later.",
             "",
             "## 说明",
             "",

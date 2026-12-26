@@ -23,7 +23,7 @@ object Ffmpeg {
             .getOrNull()
             ?.trim()
             ?.takeIf { it.isNotEmpty() }
-            ?: "内置 FFmpeg"
+            ?: Lang.t("内置 FFmpeg", "Built-in FFmpeg")
     }
 
     private fun scaleFilter(maxDim: Int, ensureEven: Boolean): String {
@@ -169,7 +169,12 @@ object Ffmpeg {
                         session.failStackTrace,
                     )
                     cont.resumeWithException(
-                        ProcessFailure("FFmpeg 处理失败：$detail"),
+                        ProcessFailure(
+                            Lang.t(
+                                "FFmpeg 处理失败：$detail",
+                                "FFmpeg processing failed: $detail",
+                            ),
+                        ),
                     )
                 }
             }
@@ -210,7 +215,7 @@ object Ffmpeg {
             .map { it.trim() }
             .filter { it.isNotEmpty() }
             .firstOrNull()
-        return stack?.take(200) ?: "未知错误"
+        return stack?.take(200) ?: Lang.t("未知错误", "Unknown error")
     }
 
     suspend fun durationMs(input: File): Double? = withContext(Dispatchers.IO) {

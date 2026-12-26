@@ -1,20 +1,14 @@
 const IS_TAURI = Boolean(window.__TAURI__?.core?.invoke);
 const invoke = IS_TAURI ? window.__TAURI__.core.invoke : mockInvoke;
 const dialogOpen = IS_TAURI ? window.__TAURI__.dialog.open : null;
+const t = (key, params) => window.I18N.t(key, params);
+const isEnglish = () => window.I18N.isEnglish;
 
-const LEVELS = {
-  light: "画质优先：高码率，分辨率基本不变",
-  standard: "均衡画质与体积，日常推荐",
-  strong: "体积优先：长边限 1280、更低码率",
-};
-
-const KIND_LABEL = {
-  video: "视频",
-  image: "图片",
-  audio: "音频",
-  pptx: "PPT",
-  unsupported: "不支持",
-};
+function kindText(kind) {
+  const key = `kind.${kind}`;
+  const label = t(key);
+  return label === key ? t("kind.file") : label;
+}
 
 const EXT_GROUPS = {
   video: [
@@ -49,6 +43,8 @@ const state = {
   level: "standard",
   running: false,
   envOk: null,
+  envVersion: "",
+  envError: "",
   mode: "compress",
   convertTargets: { ...CONVERT_FALLBACK },
   update: {
@@ -76,6 +72,8 @@ const els = {
   clearBtn: document.getElementById("clear-btn"),
   envChip: document.getElementById("env-chip"),
   envText: document.getElementById("env-text"),
+  langBtn: document.getElementById("lang-btn"),
+  themeBtn: document.getElementById("theme-btn"),
   levelDesc: document.getElementById("level-desc"),
   levelEyebrow: document.getElementById("level-eyebrow"),
   levelSwitch: document.getElementById("level-switch"),
@@ -151,7 +149,7 @@ async function addPaths(paths) {
   const existing = new Set(state.items.map((i) => i.path));
   const fresh = clean.filter((p) => !existing.has(p));
   if (!fresh.length) {
-    toast("文件已在队列中");
+    toast(t("toast.alreadyQueued"));
     return;
   }
 
@@ -159,7 +157,7 @@ async function addPaths(paths) {
   try {
     metas = await invoke("inspect_files", { paths: fresh });
   } catch (err) {
-    toast(`读取文件失败：${err}`);
+    toast(t("toast.inspectFailed", { err }));
     return;
   }
 
@@ -189,27 +187,27 @@ async function pickFiles() {
     if (new URLSearchParams(location.search).has("demo")) {
       await addPaths(demoPaths());
     } else {
-      toast("请在桌面应用内选择文件");
+      toast(t("toast.pickInApp"));
     }
     return;
   }
   try {
     const res = await dialogOpen({
       multiple: true,
-      title: state.mode === "convert" ? "选择要转换的文件" : "选择要压缩的文件",
+      title: t(state.mode === "convert" ? "dialog.convertTitle" : "dialog.compressTitle"),
       filters: [
         {
-          name: "支持的媒体文件",
+          name: t("dialog.supported"),
           extensions: SUPPORTED_EXTS,
         },
-        { name: "所有文件", extensions: ["*"] },
+        { name: t("dialog.all"), extensions: ["*"] },
       ],
     });
     if (!res) return;
     const list = Array.isArray(res) ? res : [res];
     await addPaths(list);
   } catch (err) {
-    toast(`打开文件选择框失败：${err}`);
+    toast(t("toast.openDialogFailed", { err }));
   }
 }
 
@@ -258,7 +256,7 @@ async function runAll() {
   const queue = runnableItems();
   if (!queue.length) return;
   if (state.envOk === false) {
-    toast("未找到 ffmpeg，无法开始处理");
+    toast(t("toast.ffmpegMissingStart"));
     return;
   }
 
@@ -311,13 +309,13 @@ async function runAll() {
 
   const failed = state.items.filter((i) => i.status === "error").length;
   if (failed) {
-    toast(`${failed} 个文件处理失败`);
+    toast(t("toast.failedCount", { count: failed }));
   }
 }
 
 function revealItem(item) {
   const target = item.output || item.path;
-  invoke("reveal", { path: target }).catch((err) => toast(`打开文件夹失败：${err}`));
+  invoke("reveal", { path: target }).catch((err) => toast(t("toast.revealFailed", { err })));
 }
 
 function removeItem(id) {
@@ -344,16 +342,16 @@ function buildMeta(item, isDone, isWorking, isError, isInvalid, blocked) {
       el("span", "arrow", "→"),
       el("span", "new-size", formatSize(item.after))
     );
-    if (!convertMode && saved > 0) meta.append(el("span", "save-badge", `省 ${savedPct}%`));
+    if (!convertMode && saved > 0) meta.append(el("span", "save-badge", t("meta.savedPct", { pct: savedPct })));
     if (item.message) {
       const msg = el("span", "row-msg", item.message);
       msg.title = item.message;
       meta.append(msg);
     }
   } else if (isWorking) {
-    meta.append(el("span", "", convertMode ? "正在转换…" : "正在压缩…"));
+    meta.append(el("span", "", t(convertMode ? "meta.converting" : "meta.compressing")));
   } else if (blocked) {
-    const text = isError ? item.error : isInvalid ? item.message : "PPT 文件不支持格式转换";
+    const text = isError ? item.error : isInvalid ? item.message : t("meta.pptNoConvert");
     const msg = el("span", "row-msg", text);
     msg.title = text;
     meta.append(msg);
@@ -361,7 +359,7 @@ function buildMeta(item, isDone, isWorking, isError, isInvalid, blocked) {
     meta.append(
       el("span", "orig-size", formatSize(item.size)),
       el("span", "arrow", "·"),
-      el("span", "", convertMode ? "等待转换" : "等待压缩")
+      el("span", "", t(convertMode ? "meta.waitConvert" : "meta.waitCompress"))
     );
   }
   return meta;
@@ -398,13 +396,13 @@ function buildRow(item) {
   const title = el("div", "row-title");
   const name = el("span", "file-name", item.name);
   name.title = item.path;
-  title.append(name, el("span", "kind-label", KIND_LABEL[item.kind] || "文件"));
+  title.append(name, el("span", "kind-label", kindText(item.kind)));
 
   const statusLabel = isWorking
-    ? convertMode ? "转换中" : "处理中"
-    : isDone ? convertMode ? "已转换" : "已完成"
-    : isError ? "失败"
-    : blocked ? "已跳过"
+    ? t(convertMode ? "status.converting" : "status.processing")
+    : isDone ? t(convertMode ? "status.converted" : "status.done")
+    : isError ? t("status.failed")
+    : blocked ? t("status.skipped")
     : "";
   if (statusLabel) title.append(el("span", "status-text", `· ${statusLabel}`));
   main.append(title, buildMeta(item, isDone, isWorking, isError, isInvalid, blocked));
@@ -414,8 +412,8 @@ function buildRow(item) {
     const select = el("select", "target-select");
     select.dataset.targetKind = item.kind;
     select.dataset.id = String(item.id);
-    select.setAttribute("aria-label", "目标格式");
-    select.title = "目标格式";
+    select.setAttribute("aria-label", t("field.target"));
+    select.title = t("field.target");
     select.disabled = state.running;
     const targets = state.convertTargets[item.kind] || [];
     for (const t of targets) {
@@ -427,10 +425,10 @@ function buildRow(item) {
     actions.append(select);
   }
   if (isDone && item.output) {
-    actions.append(buildActionButton("reveal", item.id, "打开所在文件夹", "reveal", ""));
+    actions.append(buildActionButton("reveal", item.id, t("action.reveal"), "reveal", ""));
   }
   if (!isWorking) {
-    actions.append(buildActionButton("remove", item.id, "移除", "remove", "danger"));
+    actions.append(buildActionButton("remove", item.id, t("action.remove"), "remove", "danger"));
   }
 
   li.append(kindIcon, main, actions);
@@ -448,7 +446,10 @@ function render() {
   // list
   els.empty.hidden = items.length > 0;
   els.list.replaceChildren(...items.map(buildRow));
-  els.queueCount.textContent = `${items.length} 个文件`;
+  els.queueCount.textContent =
+    items.length === 1 && isEnglish()
+      ? t("queue.countOne")
+      : t("queue.count", { count: items.length });
 
   // dropzone compact state
   els.dropzone.classList.toggle("compact", items.length > 0);
@@ -472,13 +473,13 @@ function render() {
   if (els.dropzone) {
     els.dropzone.setAttribute(
       "aria-label",
-      convertMode ? "选择要转换的文件" : "选择要压缩的文件"
+      t(convertMode ? "dz.ariaConvert" : "dz.ariaCompress")
     );
   }
-  els.levelEyebrow.textContent = convertMode ? "转换模式" : "压缩强度";
+  els.levelEyebrow.textContent = t(convertMode ? "mode.convertEyebrow" : "level.eyebrow");
   els.levelDesc.textContent = convertMode
-    ? "在文件行内选择目标格式，同类型文件一起生效"
-    : LEVELS[state.level];
+    ? t("mode.convertHint")
+    : t(`level.${state.level}.desc`);
   els.levelSwitch.hidden = convertMode;
 
   // footer summary
@@ -489,17 +490,27 @@ function render() {
   const pct = savedBase > 0 ? Math.round((savedBytes / savedBase) * 100) : 0;
 
   if (!items.length) {
-    els.summaryMain.textContent = "等待添加文件";
+    els.summaryMain.textContent = t("summary.waiting");
   } else if (running) {
     const remaining = items.filter((i) => i.status === "working" || i.status === "pending").length;
-    els.summaryMain.textContent = `${convertMode ? "正在转换" : "正在压缩"} · 剩余 ${remaining} 个`;
+    els.summaryMain.textContent = t(
+      convertMode ? "summary.runningConvert" : "summary.runningCompress",
+      { remaining }
+    );
   } else {
-    els.summaryMain.textContent = `共 ${items.length} 个文件 · 总大小 ${formatSize(totalSize)}`;
+    const size = formatSize(totalSize);
+    els.summaryMain.textContent =
+      items.length === 1 && isEnglish()
+        ? t("summary.totalOne", { size })
+        : t("summary.total", { count: items.length, size });
   }
 
   if (!convertMode && savedBytes > 0) {
     els.summarySave.hidden = false;
-    els.summarySave.textContent = `已节省 ${formatSize(savedBytes)} (${pct}%)`;
+    els.summarySave.textContent = t("summary.saved", {
+      size: formatSize(savedBytes),
+      pct,
+    });
   } else {
     els.summarySave.hidden = true;
   }
@@ -507,38 +518,51 @@ function render() {
   const runnable = runnableItems().length;
   els.runBtn.disabled = running || runnable === 0;
   els.runBtn.textContent = running
-    ? convertMode ? "转换中…" : "压缩中…"
+    ? t(convertMode ? "action.converting" : "action.compressing")
     : runnable > 0
-      ? `${convertMode ? "开始转换" : "开始压缩"}（${runnable}）`
-      : convertMode ? "开始转换" : "开始压缩";
+      ? t(convertMode ? "action.startConvertCount" : "action.startCompressCount", {
+          count: runnable,
+        })
+      : t(convertMode ? "action.startConvert" : "action.startCompress");
   els.clearBtn.disabled = running || items.length === 0;
 }
 
 /* ---------- env ---------- */
+function renderEnv() {
+  if (state.envOk === null) return;
+  els.envChip.classList.toggle("ok", state.envOk);
+  els.envChip.classList.toggle("warn", !state.envOk);
+  if (state.envOk) {
+    els.envText.textContent = state.envVersion
+      ? t("env.readyVersion", { version: state.envVersion })
+      : t("env.ready");
+  } else {
+    els.envText.textContent = state.envError
+      ? t("env.checkFailed", { err: state.envError })
+      : t("env.missing");
+  }
+}
+
 async function loadEnv() {
   try {
     const env = await invoke("check_env");
     state.envOk = Boolean(env.ffmpeg);
-    els.envChip.classList.toggle("ok", Boolean(env.ffmpeg));
-    els.envChip.classList.toggle("warn", !env.ffmpeg);
-    if (env.ffmpeg) {
-      const ver = String(env.version || "")
-        .replace(/^ffmpeg version\s*/i, "")
-        .trim()
-        .split(/\s+/)[0];
-      els.envText.textContent = ver
-        ? `ffmpeg 已就绪 · ${ver}`
-        : "ffmpeg 已就绪";
-    } else {
-      els.envText.textContent = "未找到 ffmpeg";
-    }
+    state.envError = "";
+    state.envVersion = env.ffmpeg
+      ? String(env.version || "")
+          .replace(/^ffmpeg version\s*/i, "")
+          .trim()
+          .split(/\s+/)[0]
+      : "";
+    renderEnv();
     if (!env.ffmpeg) {
-      toast("未检测到 ffmpeg：请安装 ffmpeg，或把可执行文件放到应用同目录 / PATH");
+      toast(t("toast.ffmpegMissing"));
     }
   } catch (err) {
     state.envOk = false;
-    els.envChip.classList.add("warn");
-    els.envText.textContent = `环境检查失败：${err}`;
+    state.envVersion = "";
+    state.envError = String(err);
+    renderEnv();
   }
   render();
 }
@@ -570,11 +594,14 @@ function updatePercent() {
 
 function updateProgressLabel() {
   const u = state.update;
-  if (u.phase === "downloaded") return "下载完成";
+  if (u.phase === "downloaded") return t("update.downloadedComplete");
   if (u.total) {
-    return `下载中 ${formatSize(u.downloaded)} / ${formatSize(u.total)}`;
+    return t("update.downloadingProgress", {
+      downloaded: formatSize(u.downloaded),
+      total: formatSize(u.total),
+    });
   }
-  return `已下载 ${formatSize(u.downloaded)}`;
+  return t("update.downloadedSize", { downloaded: formatSize(u.downloaded) });
 }
 
 function makeUpdateButton(kind, label, onClick) {
@@ -590,23 +617,25 @@ function renderUpdate() {
   const active = ["available", "downloading", "downloaded", "installing"];
   els.updateBtn.classList.toggle("has-update", active.includes(u.phase));
   els.updateBtn.disabled = u.phase === "checking" || u.phase === "installing";
-  let label = "检查更新";
-  if (u.phase === "checking") label = "检查中…";
-  else if (u.phase === "available") label = `更新 v${u.version}`;
-  else if (u.phase === "downloading") label = pct === null ? "下载中…" : `下载中 ${pct}%`;
-  else if (u.phase === "downloaded") label = "更新就绪";
-  else if (u.phase === "installing") label = "安装中…";
+  let label = t("update.check");
+  if (u.phase === "checking") label = t("update.checking");
+  else if (u.phase === "available") label = t("update.available", { version: u.version });
+  else if (u.phase === "downloading") {
+    label = pct === null ? t("update.downloading") : t("update.downloadingPct", { pct });
+  } else if (u.phase === "downloaded") label = t("update.ready");
+  else if (u.phase === "installing") label = t("update.installingShort");
   els.updateBtnText.textContent = label;
+  els.updateBtn.title = t("update.check");
 
   const showCard = active.includes(u.phase) || u.phase === "error";
   els.updateCard.hidden = !showCard || u.dismissed;
   if (els.updateCard.hidden) return;
 
-  if (u.phase === "available") els.updateTitle.textContent = `发现新版本 v${u.version}`;
-  if (u.phase === "downloading") els.updateTitle.textContent = `正在下载更新 v${u.version}`;
-  if (u.phase === "downloaded") els.updateTitle.textContent = `更新 v${u.version} 已下载`;
-  if (u.phase === "installing") els.updateTitle.textContent = "正在安装更新";
-  if (u.phase === "error") els.updateTitle.textContent = "更新失败";
+  if (u.phase === "available") els.updateTitle.textContent = t("update.foundTitle", { version: u.version });
+  if (u.phase === "downloading") els.updateTitle.textContent = t("update.downloadingTitle", { version: u.version });
+  if (u.phase === "downloaded") els.updateTitle.textContent = t("update.downloadedTitle", { version: u.version });
+  if (u.phase === "installing") els.updateTitle.textContent = t("update.installingTitle");
+  if (u.phase === "error") els.updateTitle.textContent = t("update.failedTitle");
 
   els.updateNotes.hidden = !(u.phase === "available" && u.notes);
   els.updateNotes.textContent = u.phase === "available" ? u.notes : "";
@@ -627,21 +656,21 @@ function renderUpdate() {
 
   els.updateStatus.hidden = !(u.phase === "error" || u.phase === "installing");
   if (u.phase === "error") els.updateStatus.textContent = String(u.error);
-  else if (u.phase === "installing") els.updateStatus.textContent = "正在安装并重启，请稍候…";
+  else if (u.phase === "installing") els.updateStatus.textContent = t("update.installingStatus");
   else els.updateStatus.textContent = "";
 
   const actions = [];
   if (u.phase === "available") {
-    actions.push(makeUpdateButton("primary", "立即更新", () => { startDownload(); }));
-    actions.push(makeUpdateButton("ghost", "稍后", dismissUpdateCard));
+    actions.push(makeUpdateButton("primary", t("update.updateNow"), () => { startDownload(); }));
+    actions.push(makeUpdateButton("ghost", t("update.later"), dismissUpdateCard));
   } else if (u.phase === "downloading") {
-    actions.push(makeUpdateButton("ghost", "后台下载", dismissUpdateCard));
+    actions.push(makeUpdateButton("ghost", t("update.backgroundDownload"), dismissUpdateCard));
   } else if (u.phase === "downloaded") {
-    actions.push(makeUpdateButton("primary", "马上更新", () => { installUpdate(); }));
-    actions.push(makeUpdateButton("ghost", "关闭自动更新", () => { closeAutoUpdate(); }));
+    actions.push(makeUpdateButton("primary", t("update.installNow"), () => { installUpdate(); }));
+    actions.push(makeUpdateButton("ghost", t("update.disableAuto"), () => { closeAutoUpdate(); }));
   } else if (u.phase === "error") {
-    actions.push(makeUpdateButton("primary", "重试", () => { checkUpdateInternal(true); }));
-    actions.push(makeUpdateButton("ghost", "关闭", dismissUpdateCard));
+    actions.push(makeUpdateButton("primary", t("update.retry"), () => { checkUpdateInternal(true); }));
+    actions.push(makeUpdateButton("ghost", t("update.close"), dismissUpdateCard));
   }
   els.updateActions.replaceChildren(...actions);
 }
@@ -687,7 +716,7 @@ async function installUpdate() {
   try {
     await invoke("install_update");
     if (!IS_TAURI) {
-      toast("预览模式：已模拟完成更新");
+      toast(t("toast.updatePreviewDone"));
       resetUpdateState();
     }
   } catch (err) {
@@ -706,7 +735,7 @@ async function closeAutoUpdate() {
   }
   resetUpdateState();
   renderUpdate();
-  toast("已关闭自动更新检查");
+  toast(t("toast.autoUpdateDisabled"));
 }
 
 function resetUpdateState() {
@@ -739,12 +768,12 @@ async function checkUpdateInternal(manual) {
     } else {
       resetUpdateState();
       renderUpdate();
-      if (manual) toast("当前已是最新版本");
+      if (manual) toast(t("toast.upToDate"));
     }
   } catch (err) {
     resetUpdateState();
     renderUpdate();
-    if (manual) toast(`检查更新失败：${err}`);
+    if (manual) toast(t("toast.checkUpdateFailed", { err }));
   }
 }
 
@@ -758,8 +787,40 @@ async function onUpdateButtonClick() {
   await checkUpdateInternal(true);
 }
 
+/* ---------- language ---------- */
+function renderLangButton() {
+  els.langBtn.textContent = isEnglish() ? "中文" : "EN";
+  els.langBtn.title = t("lang.switch");
+  els.langBtn.setAttribute("aria-label", t("lang.switch"));
+}
+
+function toggleLanguage() {
+  window.I18N.setLang(isEnglish() ? "zh" : "en");
+  renderLangButton();
+  renderThemeButton();
+  render();
+  renderEnv();
+  renderUpdate();
+}
+
+/* ---------- appearance ---------- */
+function renderThemeButton() {
+  const pref = window.Theme?.pref || "auto";
+  const label = t(`theme.${pref}`);
+  els.themeBtn.textContent = label;
+  els.themeBtn.title = t("theme.switch", { mode: label });
+  els.themeBtn.setAttribute("aria-label", `${t("theme.aria")}: ${label}`);
+}
+
+function toggleTheme() {
+  window.Theme?.cycle();
+  renderThemeButton();
+}
+
 /* ---------- events ---------- */
 function bindEvents() {
+  els.langBtn.addEventListener("click", toggleLanguage);
+  els.themeBtn.addEventListener("click", toggleTheme);
   els.dropzone.addEventListener("click", pickFiles);
   els.dropzone.addEventListener("keydown", (e) => {
     if (e.key === "Enter" || e.key === " ") {
@@ -837,11 +898,11 @@ function bindEvents() {
 /* ---------- browser preview mock (only without Tauri) ---------- */
 function demoPaths() {
   return [
-    "/demo/毕业答辩录像.mp4",
-    "/demo/小组汇报终稿.pptx",
-    "/demo/产品发布海报.png",
-    "/demo/播客录音第12期.mp3",
-    "/demo/会议纪要.doc",
+    t("demo.video"),
+    t("demo.pptx"),
+    t("demo.image"),
+    t("demo.audio"),
+    t("demo.unsupported"),
   ];
 }
 
@@ -867,7 +928,7 @@ async function mockInvoke(cmd, args) {
         name,
         size: kind === "video" ? 186_000_000 - idx * 1000 : kind === "pptx" ? 24_500_000 : kind === "image" ? 3_400_000 : kind === "audio" ? 12_800_000 : 48_000,
         kind,
-        message: kind === "unsupported" ? (extOf(name) === "doc" ? "暂不支持的文件类型：.doc" : "无法识别文件类型") : "",
+        message: kind === "unsupported" ? (extOf(name) === "doc" ? t("mock.unsupportedDoc") : t("mock.unrecognized")) : "",
       };
     });
   }
@@ -886,7 +947,13 @@ async function mockInvoke(cmd, args) {
       after,
       ok: true,
       message:
-        kind === "pptx" ? "PPT 内嵌媒体已压缩（3/5 项变小）" : kind === "video" ? "视频已压缩为 MP4" : kind === "audio" ? "音频已压缩" : "图片已压缩",
+        kind === "pptx"
+          ? t("mock.pptCompressed")
+          : kind === "video"
+            ? t("mock.videoCompressed")
+            : kind === "audio"
+              ? t("mock.audioCompressed")
+              : t("mock.imageCompressed"),
     };
   }
   if (cmd === "reveal") return null;
@@ -904,16 +971,16 @@ async function mockInvoke(cmd, args) {
       before,
       after,
       ok: true,
-      message: `已转换为 ${String(args.target).toUpperCase()}`,
+      message: t("mock.converted", { target: String(args.target).toUpperCase() }),
     };
   }
   if (cmd === "check_update") {
     await sleep(250);
     return {
       available: true,
-      current: "1.2.1",
-      version: "1.2.2",
-      notes: "新增格式转换与更新检查。\n支持视频、图片、音频常用格式互转。",
+      current: "1.3.0",
+      version: "1.3.1",
+      notes: t("mock.updateNotes"),
       date: "",
     };
   }
@@ -925,8 +992,8 @@ async function mockInvoke(cmd, args) {
     }
     return {
       available: true,
-      current: "1.2.1",
-      version: "1.2.2",
+      current: "1.3.0",
+      version: "1.3.1",
       notes: "",
       date: "",
     };
@@ -957,6 +1024,9 @@ async function loadConvertTargets() {
 }
 
 async function init() {
+  window.I18N.applyStatic();
+  renderLangButton();
+  renderThemeButton();
   await loadConvertTargets();
   bindEvents();
   render();

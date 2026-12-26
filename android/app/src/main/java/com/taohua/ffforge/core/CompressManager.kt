@@ -79,14 +79,14 @@ class CompressManager(private val app: Context) {
             ?.substringAfterLast('/')
             ?.substringAfterLast(':')
             ?.takeIf { it.isNotBlank() }
-            ?: "未知文件"
+            ?: Lang.t("未知文件", "Unknown file")
         return PickedMeta(name?.takeIf { it.isNotBlank() } ?: fallback, size)
     }
 
     fun addUris(uris: List<Uri>) {
         if (uris.isEmpty()) return
         if (_state.value.isRunning) {
-            emit("压缩进行中，暂不能添加文件")
+            emit(Lang.t("压缩进行中，暂不能添加文件", "Compression in progress — can't add files yet"))
             return
         }
         val existing = _state.value.items.map { it.id }.toSet()
@@ -96,7 +96,7 @@ class CompressManager(private val app: Context) {
             .distinctBy { it.first }
             .map { it.second }
         if (fresh.isEmpty()) {
-            emit("这些文件已在列表中")
+            emit(Lang.t("这些文件已在列表中", "These files are already in the list"))
             return
         }
         for (uri in fresh) {
@@ -134,7 +134,15 @@ class CompressManager(private val app: Context) {
                 appended = newItems.size
                 current.copy(items = current.items + newItems)
             }
-            if (appended > 0) emit("已添加 $appended 个文件")
+            if (appended > 0) {
+                emit(
+                    if (appended == 1) {
+                        Lang.t("已添加 1 个文件", "Added 1 file")
+                    } else {
+                        Lang.t("已添加 $appended 个文件", "Added $appended files")
+                    },
+                )
+            }
         }
     }
 
@@ -159,7 +167,7 @@ class CompressManager(private val app: Context) {
         val current = _state.value
         if (current.isRunning) return
         if (current.items.none { it.isRunnable }) {
-            emit("没有可压缩的文件")
+            emit(Lang.t("没有可压缩的文件", "No files to compress"))
             return
         }
         cancelRequested = false
@@ -170,7 +178,12 @@ class CompressManager(private val app: Context) {
             ContextCompat.startForegroundService(context, intent)
         } catch (e: Exception) {
             _state.update { it.copy(isRunning = false) }
-            emit("无法启动后台压缩：${e.message ?: "未知错误"}")
+            emit(
+                Lang.t(
+                    "无法启动后台压缩：${e.message ?: "未知错误"}",
+                    "Cannot start background compression: ${e.message ?: "unknown error"}",
+                ),
+            )
         }
     }
 
@@ -181,7 +194,7 @@ class CompressManager(private val app: Context) {
             current.copy(
                 items = current.items.map { item ->
                     if (item.status == ItemStatus.RUNNING) {
-                        item.copy(stage = "正在取消…")
+                        item.copy(stage = Lang.t("正在取消…", "Cancelling…"))
                     } else {
                         item
                     }
@@ -206,12 +219,22 @@ class CompressManager(private val app: Context) {
 
     private fun friendlyError(error: Throwable): String {
         return when (error) {
-            is ProcessFailure -> error.message ?: "处理失败"
-            is CancelledException -> "已取消"
-            is IOException -> "读写文件失败：${error.message ?: "未知错误"}"
-            is SecurityException -> "无法读取文件：没有访问权限"
-            is OutOfMemoryError -> "内存不足，文件可能过大"
-            else -> error.message?.takeIf { it.isNotBlank() } ?: "处理失败"
+            is ProcessFailure -> error.message ?: Lang.t("处理失败", "Processing failed")
+            is CancelledException -> Lang.t("已取消", "Cancelled")
+            is IOException -> Lang.t(
+                "读写文件失败：${error.message ?: "未知错误"}",
+                "File read/write failed: ${error.message ?: "unknown error"}",
+            )
+            is SecurityException -> Lang.t(
+                "无法读取文件：没有访问权限",
+                "Cannot read file: permission denied",
+            )
+            is OutOfMemoryError -> Lang.t(
+                "内存不足，文件可能过大",
+                "Out of memory — file may be too large",
+            )
+            else -> error.message?.takeIf { it.isNotBlank() }
+                ?: Lang.t("处理失败", "Processing failed")
         }
     }
 
@@ -222,7 +245,12 @@ class CompressManager(private val app: Context) {
         onProgress: (Float?) -> Unit,
     ) = withContext(Dispatchers.IO) {
         val input = app.contentResolver.openInputStream(uri)
-            ?: throw IOException("无法读取文件，可能没有访问权限")
+            ?: throw IOException(
+                Lang.t(
+                    "无法读取文件，可能没有访问权限",
+                    "Cannot read file; permission may be denied",
+                ),
+            )
         input.use { source ->
             FileOutputStream(target).use { sink ->
                 val buffer = ByteArray(256 * 1024)
@@ -264,7 +292,7 @@ class CompressManager(private val app: Context) {
                     it.copy(
                         status = ItemStatus.RUNNING,
                         progress = null,
-                        stage = "读取文件",
+                        stage = Lang.t("读取文件", "Reading file"),
                         resultUri = null,
                         resultName = "",
                         resultBefore = 0L,
@@ -275,7 +303,9 @@ class CompressManager(private val app: Context) {
                 }
                 try {
                     if (!workDir.isDirectory && !workDir.mkdirs()) {
-                        throw IOException("无法创建临时目录")
+                        throw IOException(
+                            Lang.t("无法创建临时目录", "Cannot create temporary directory"),
+                        )
                     }
                     val safeExt = item.extension
                         .filter { it.isLetterOrDigit() }
@@ -296,7 +326,7 @@ class CompressManager(private val app: Context) {
                     updateItem(item.id) {
                         it.copy(
                             size = before,
-                            stage = "压缩中",
+                            stage = Lang.t("压缩中", "Compressing"),
                             progress = null,
                         )
                     }
@@ -324,7 +354,7 @@ class CompressManager(private val app: Context) {
                                 if (it.status == ItemStatus.RUNNING) {
                                     it.copy(
                                         progress = fraction,
-                                        stage = "压缩中",
+                                        stage = Lang.t("压缩中", "Compressing"),
                                     )
                                 } else {
                                     it
@@ -346,7 +376,10 @@ class CompressManager(private val app: Context) {
                                 resultName = item.name,
                                 resultBefore = before,
                                 resultAfter = before,
-                                resultMessage = "已接近最优，保留原文件",
+                                resultMessage = Lang.t(
+                                    "已接近最优，保留原文件",
+                                    "Already near optimal — original kept",
+                                ),
                                 resultIsOriginal = true,
                             )
                         }
@@ -354,7 +387,7 @@ class CompressManager(private val app: Context) {
                     } else {
                         updateItem(item.id) {
                             it.copy(
-                                stage = "保存中",
+                                stage = Lang.t("保存中", "Saving"),
                                 progress = null,
                             )
                         }
@@ -421,10 +454,19 @@ class CompressManager(private val app: Context) {
                 }
             }
             if (cancelRequested) {
-                emit("已取消压缩")
+                emit(Lang.t("已取消压缩", "Compression cancelled"))
             } else if (successCount + failedCount > 0) {
-                val suffix = if (failedCount > 0) "，$failedCount 个失败" else ""
-                emit("压缩完成：$successCount 个已处理$suffix")
+                val suffix = if (failedCount > 0) {
+                    Lang.t("，$failedCount 个失败", ", $failedCount failed")
+                } else {
+                    ""
+                }
+                emit(
+                    Lang.t(
+                        "压缩完成：$successCount 个已处理$suffix",
+                        "Compression complete: $successCount processed$suffix",
+                    ),
+                )
             }
         } finally {
             withContext(NonCancellable) {

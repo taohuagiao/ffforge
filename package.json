@@ -1,8 +1,8 @@
 {
   "name": "ffforge",
   "private": true,
-  "version": "1.2.1",
-  "description": "全平台本地压缩与格式转换工具：视频 / PPT / 图片 / 音频",
+  "version": "1.3.0",
+  "description": "Local compression and format conversion for video, PPT, images, and audio",
   "scripts": {
     "tauri": "tauri",
     "dev": "tauri dev",

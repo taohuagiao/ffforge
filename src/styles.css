@@ -23,7 +23,7 @@
 }
 
 :root {
-  color-scheme: light dark;
+  color-scheme: light;
   --bg: #e8edf0;
   --bg-glow: rgba(194, 74, 23, 0.1);
   --panel: #ffffff;
@@ -46,7 +46,8 @@
 }
 
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
     --bg: #0f1215;
     --bg-glow: rgba(255, 122, 61, 0.09);
     --panel: #181c20;
@@ -64,6 +65,26 @@
     --warn-soft: rgba(217, 162, 74, 0.14);
     --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 10px 30px -14px rgba(0, 0, 0, 0.55);
   }
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0f1215;
+  --bg-glow: rgba(255, 122, 61, 0.09);
+  --panel: #181c20;
+  --panel-soft: #1e2328;
+  --ink: #eef1f3;
+  --muted: #97a2aa;
+  --line: rgba(238, 241, 243, 0.1);
+  --line-strong: rgba(238, 241, 243, 0.22);
+  --accent: #ff7a3d;
+  --accent-hover: #ff8f5a;
+  --accent-ink: #1b0d06;
+  --accent-soft: rgba(255, 122, 61, 0.14);
+  --danger: #e37a6d;
+  --warn: #d9a24a;
+  --warn-soft: rgba(217, 162, 74, 0.14);
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 10px 30px -14px rgba(0, 0, 0, 0.55);
 }
 
 * {
@@ -808,12 +829,20 @@ main {
   justify-content: flex-end;
 }
 
-.update-btn {
+.update-btn,
+.lang-btn,
+.theme-btn {
   appearance: none;
   font: inherit;
   font-size: 12px;
   cursor: pointer;
   transition: border-color 0.16s ease, color 0.16s ease, background 0.16s ease;
+}
+
+.lang-btn:hover,
+.theme-btn:hover {
+  border-color: var(--line-strong);
+  color: var(--ink);
 }
 
 .update-btn:hover:not(:disabled) {
@@ -866,6 +895,7 @@ main {
 /* ---------- update card ---------- */
 .update-card {
   position: fixed;
+  color: var(--ink);
   right: 20px;
   bottom: 88px;
   width: min(340px, calc(100vw - 32px));

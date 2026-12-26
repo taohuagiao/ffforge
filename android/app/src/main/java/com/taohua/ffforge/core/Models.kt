@@ -2,18 +2,25 @@ package com.taohua.ffforge.core
 
 import android.net.Uri
 
-enum class FileKind(val label: String) {
-    VIDEO("视频"),
-    IMAGE("图片"),
-    AUDIO("音频"),
-    PPTX("PPT"),
-    UNSUPPORTED("不支持"),
+enum class FileKind {
+    VIDEO,
+    IMAGE,
+    AUDIO,
+    PPTX,
+    UNSUPPORTED;
+
+    val label: String
+        get() = when (this) {
+            VIDEO -> Lang.t("视频", "Video")
+            IMAGE -> Lang.t("图片", "Image")
+            AUDIO -> Lang.t("音频", "Audio")
+            PPTX -> "PPT"
+            UNSUPPORTED -> Lang.t("不支持", "Unsupported")
+        }
 }
 
 enum class Level(
     val key: String,
-    val label: String,
-    val desc: String,
     val videoCrf: Int,
     val videoPreset: String,
     val videoMax: Int,
@@ -24,8 +31,6 @@ enum class Level(
 ) {
     LIGHT(
         key = "light",
-        label = "轻度",
-        desc = "保留更多细节，体积小幅缩小",
         videoCrf = 20,
         videoPreset = "medium",
         videoMax = 3840,
@@ -36,8 +41,6 @@ enum class Level(
     ),
     STANDARD(
         key = "standard",
-        label = "标准",
-        desc = "均衡画质与体积，日常推荐",
         videoCrf = 26,
         videoPreset = "medium",
         videoMax = 1920,
@@ -48,8 +51,6 @@ enum class Level(
     ),
     STRONG(
         key = "strong",
-        label = "强力",
-        desc = "缩小分辨率，体积优先",
         videoCrf = 30,
         videoPreset = "medium",
         videoMax = 1280,
@@ -58,6 +59,20 @@ enum class Level(
         imgMax = 1280,
         webpQ = "60",
     );
+
+    val label: String
+        get() = when (this) {
+            LIGHT -> Lang.t("轻度", "Light")
+            STANDARD -> Lang.t("标准", "Standard")
+            STRONG -> Lang.t("强力", "Strong")
+        }
+
+    val desc: String
+        get() = when (this) {
+            LIGHT -> Lang.t("保留更多细节，体积小幅缩小", "Keep more detail with a modest size reduction")
+            STANDARD -> Lang.t("均衡画质与体积，日常推荐", "Balanced quality and size, recommended for everyday use")
+            STRONG -> Lang.t("缩小分辨率，体积优先", "Lower resolution, prioritize size")
+        }
 
     companion object {
         fun of(key: String): Level = entries.firstOrNull { it.key == key } ?: STANDARD
@@ -136,9 +151,9 @@ fun kindOf(name: String): FileKind {
 fun unsupportedMessage(name: String): String {
     val ext = extOf(name)
     return when (ext) {
-        "ppt" -> "旧版 .ppt 不支持，请先另存为 .pptx"
-        "" -> "无法识别文件类型"
-        else -> "暂不支持 .$ext 文件"
+        "ppt" -> Lang.t("旧版 .ppt 不支持，请先另存为 .pptx", "Legacy .ppt is not supported — save as .pptx first")
+        "" -> Lang.t("无法识别文件类型", "Unrecognized file type")
+        else -> Lang.t("暂不支持 .$ext 文件", "Unsupported .$ext files")
     }
 }
 
