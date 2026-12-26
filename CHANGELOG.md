@@ -2,6 +2,16 @@
 
 版本号遵循语义化版本（主版本.次版本.修订号）。
 
+## [1.3.9] - 2026-12-27
+
+### Changed
+
+- Language toggle now shows `EN` in Chinese and `ZH` in English
+
+### 变更
+
+- 语言切换按钮改为中文界面显示 `EN`、英文界面显示 `ZH`
+
 ## [1.3.8] - 2026-12-27
 
 ### Fixed
