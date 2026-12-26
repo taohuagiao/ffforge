@@ -980,11 +980,6 @@ main {
   transition: width 0.15s ease;
 }
 
-.update-progress.indeterminate .update-bar span {
-  width: 35%;
-  opacity: 0.55;
-}
-
 .update-progress-meta {
   display: flex;
   justify-content: space-between;

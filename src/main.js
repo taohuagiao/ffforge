@@ -643,10 +643,8 @@ function renderUpdate() {
 
   const showProgress = u.phase === "downloading" || u.phase === "downloaded";
   els.updateProgressWrap.hidden = !showProgress;
-  const indeterminate = u.phase === "downloading" && pct === null;
-  els.updateProgressWrap.classList.toggle("indeterminate", indeterminate);
   if (showProgress) {
-    const fill = u.phase === "downloaded" ? 100 : pct === null ? 35 : pct;
+    const fill = u.phase === "downloaded" ? 100 : pct === null ? 0 : pct;
     els.updateBarFill.style.width = `${fill}%`;
     els.updateProgressText.textContent = updateProgressLabel();
     let pctText = "";
