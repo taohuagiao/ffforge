@@ -2,6 +2,16 @@
 
 版本号遵循语义化版本（主版本.次版本.修订号）。
 
+## [1.3.6] - 2026-12-27
+
+### Fixed
+
+- White flash when opening the app: the saved theme now applies before CSS, and the window is shown only after the first frame is ready
+
+### 修复
+
+- 修复打开应用时闪白屏：保存的主题在 CSS 前应用，窗口在首帧就绪后才显示
+
 ## [1.3.5] - 2026-12-27
 
 ### Changed
