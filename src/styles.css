@@ -835,6 +835,27 @@ main {
   color: var(--ink);
 }
 
+.update-btn {
+  position: relative;
+  overflow: hidden;
+  font-variant-numeric: tabular-nums;
+}
+
+.update-btn-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 0%;
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  transition: width 0.15s ease;
+  pointer-events: none;
+}
+
+.update-btn > .dot,
+.update-btn > #update-btn-text {
+  position: relative;
+  z-index: 1;
+}
+
 .update-btn:hover:not(:disabled) {
   border-color: var(--line-strong);
   color: var(--ink);

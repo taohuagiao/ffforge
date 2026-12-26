@@ -82,6 +82,7 @@ const els = {
   modeTabs: document.querySelector(".mode-tabs"),
   segmented: document.querySelector(".segmented[role=radiogroup]"),
   updateBtn: document.getElementById("update-btn"),
+  updateBtnFill: document.getElementById("update-btn-fill"),
   updateBtnText: document.getElementById("update-btn-text"),
   updateCard: document.getElementById("update-card"),
   updateTitle: document.getElementById("update-title"),
@@ -642,6 +643,8 @@ function renderUpdate() {
   const active = ["available", "downloading", "downloaded", "installing"];
   els.updateBtn.classList.toggle("has-update", active.includes(u.phase));
   els.updateBtn.disabled = u.phase === "checking" || u.phase === "installing";
+  const btnFill = u.phase === "downloaded" ? 100 : u.phase === "downloading" && pct !== null ? pct : 0;
+  els.updateBtnFill.style.width = `${btnFill}%`;
   let label = t("update.check");
   if (u.phase === "checking") label = t("update.checking");
   else if (u.phase === "latest") label = t("update.latest");
@@ -1032,8 +1035,8 @@ async function mockInvoke(cmd, args) {
     await sleep(250);
     return {
       available: true,
-      current: "1.3.6",
-      version: "1.3.7",
+      current: "1.3.7",
+      version: "1.3.8",
       notes: "【Added】\n\n- Cancel download button while an update is downloading; cancelling stops the transfer and returns to the initial state\n\n【Fixed】\n\n- Update notes now follow the interface language instead of always showing the English section first\n\n【新增】\n\n- 更新下载过程中新增「取消下载」按钮；取消后立即中止下载并回到初始状态\n\n【修复】\n\n- 更新简介现在跟随界面语言显示，不再总是先显示英文段落",
       date: "",
     };
@@ -1048,8 +1051,8 @@ async function mockInvoke(cmd, args) {
     }
     return {
       available: true,
-      current: "1.3.6",
-      version: "1.3.7",
+      current: "1.3.7",
+      version: "1.3.8",
       notes: "",
       date: "",
     };

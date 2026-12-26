@@ -2,6 +2,16 @@
 
 版本号遵循语义化版本（主版本.次版本.修订号）。
 
+## [1.3.7] - 2026-12-27
+
+### Added
+
+- Download progress fill inside the top-bar update button, while keeping the progress bar in the update card
+
+### 新增
+
+- 顶栏更新按钮新增下载进度背景填充，更新卡片中的进度条保留
+
 ## [1.3.6] - 2026-12-27
 
 ### Fixed
