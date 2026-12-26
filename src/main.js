@@ -641,7 +641,9 @@ function renderUpdate() {
   const u = state.update;
   const pct = updatePercent();
   const active = ["available", "downloading", "downloaded", "installing"];
+  const failed = u.phase === "check_error" || u.phase === "error";
   els.updateBtn.classList.toggle("has-update", active.includes(u.phase));
+  els.updateBtn.classList.toggle("has-error", failed);
   els.updateBtn.disabled = u.phase === "checking" || u.phase === "installing";
   const btnFill = u.phase === "downloaded" ? 100 : u.phase === "downloading" && pct !== null ? pct : 0;
   els.updateBtnFill.style.width = `${btnFill}%`;
@@ -653,8 +655,13 @@ function renderUpdate() {
     label = pct === null ? t("update.downloading") : t("update.downloadingPct", { pct });
   } else if (u.phase === "downloaded") label = t("update.ready");
   else if (u.phase === "installing") label = t("update.installingShort");
+  else if (u.phase === "check_error") label = t("update.checkFailed");
+  else if (u.phase === "error") label = t("update.failedTitle");
   els.updateBtnText.textContent = label;
-  els.updateBtn.title = t("update.check");
+  let hint = t("update.check");
+  if (u.phase === "check_error") hint = t("toast.checkUpdateFailed", { err: u.error });
+  else if (u.phase === "error") hint = t("update.failedDetail", { err: u.error });
+  els.updateBtn.title = hint;
 
   const showCard = active.includes(u.phase) || u.phase === "error";
   els.updateCard.hidden = !showCard || u.dismissed;
@@ -828,9 +835,17 @@ async function checkUpdateInternal(manual) {
       renderUpdate();
     }
   } catch (err) {
-    resetUpdateState();
-    renderUpdate();
-    if (manual) toast(t("toast.checkUpdateFailed", { err }));
+    const error = String(err);
+    if (manual) {
+      resetUpdateState();
+      state.update.phase = "check_error";
+      state.update.error = error;
+      renderUpdate();
+      toast(t("toast.checkUpdateFailed", { err: error }));
+    } else {
+      resetUpdateState();
+      renderUpdate();
+    }
   }
 }
 
@@ -1035,8 +1050,8 @@ async function mockInvoke(cmd, args) {
     await sleep(250);
     return {
       available: true,
-      current: "1.3.7",
-      version: "1.3.8",
+      current: "1.3.8",
+      version: "1.3.9",
       notes: "【Added】\n\n- Cancel download button while an update is downloading; cancelling stops the transfer and returns to the initial state\n\n【Fixed】\n\n- Update notes now follow the interface language instead of always showing the English section first\n\n【新增】\n\n- 更新下载过程中新增「取消下载」按钮；取消后立即中止下载并回到初始状态\n\n【修复】\n\n- 更新简介现在跟随界面语言显示，不再总是先显示英文段落",
       date: "",
     };
@@ -1051,8 +1066,8 @@ async function mockInvoke(cmd, args) {
     }
     return {
       available: true,
-      current: "1.3.7",
-      version: "1.3.8",
+      current: "1.3.8",
+      version: "1.3.9",
       notes: "",
       date: "",
     };

@@ -2,6 +2,16 @@
 
 版本号遵循语义化版本（主版本.次版本.修订号）。
 
+## [1.3.8] - 2026-12-27
+
+### Fixed
+
+- Failed update checks, downloads, and installs now show a red failure status on the top-bar update button with error details on hover; clicking the button retries
+
+### 修复
+
+- 检查更新、下载或安装失败时，顶栏更新按钮显示红色失败状态，悬停可看具体错误，点击按钮重试
+
 ## [1.3.7] - 2026-12-27
 
 ### Added

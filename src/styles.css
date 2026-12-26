@@ -877,6 +877,17 @@ main {
   box-shadow: 0 0 0 3px var(--accent-soft);
 }
 
+.update-btn.has-error {
+  color: var(--danger);
+  border-color: color-mix(in srgb, var(--danger) 35%, var(--line));
+  background: color-mix(in srgb, var(--danger) 10%, var(--panel));
+}
+
+.update-btn.has-error .dot {
+  background: var(--danger);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--danger) 16%, transparent);
+}
+
 .mode-tabs {
   flex: none;
 }
