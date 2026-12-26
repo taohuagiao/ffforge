@@ -2,6 +2,16 @@
 
 版本号遵循语义化版本（主版本.次版本.修订号）。
 
+## [1.3.5] - 2026-12-27
+
+### Changed
+
+- Simplified the dropzone format hint to category-only labels
+
+### 变更
+
+- 简化拖拽区的格式提示，只保留类别名称
+
 ## [1.3.4] - 2026-12-26
 
 ### Added

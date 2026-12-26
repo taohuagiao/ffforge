@@ -315,19 +315,9 @@ main {
 }
 
 .dz-types {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
   margin-top: 10px;
-}
-
-.type-tag {
   font-size: 11.5px;
   color: var(--muted);
-  background: var(--panel-soft);
-  border: 1px solid var(--line);
-  padding: 2px 8px;
-  border-radius: 6px;
 }
 
 /* ---------- panels ---------- */
