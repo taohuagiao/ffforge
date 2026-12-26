@@ -977,8 +977,8 @@ async function mockInvoke(cmd, args) {
     await sleep(250);
     return {
       available: true,
-      current: "1.3.2",
-      version: "1.3.3",
+      current: "1.3.3",
+      version: "1.3.4",
       notes: t("mock.updateNotes"),
       date: "",
     };
@@ -991,8 +991,8 @@ async function mockInvoke(cmd, args) {
     }
     return {
       available: true,
-      current: "1.3.2",
-      version: "1.3.3",
+      current: "1.3.3",
+      version: "1.3.4",
       notes: "",
       date: "",
     };

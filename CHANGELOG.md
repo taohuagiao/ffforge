@@ -2,6 +2,16 @@
 
 版本号遵循语义化版本（主版本.次版本.修订号）。
 
+## [1.3.3] - 2026-12-26
+
+### Fixed
+
+- The update progress bar now starts empty (0%) instead of showing a 35% indeterminate fill before download progress arrives.
+
+### 修复
+
+- 更新下载进度条初始显示为 0%，不再在收到下载进度前显示 35% 的占位进度
+
 ## [1.3.2] - 2026-12-26
 
 ### Changed
