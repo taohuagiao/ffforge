@@ -2,6 +2,16 @@
 
 版本号遵循语义化版本（主版本.次版本.修订号）。
 
+## [1.3.2] - 2026-12-26
+
+### Changed
+
+- After a manual update check finds no newer version, the update button now shows "Up to date" and keeps it until the next click, instead of showing a toast.
+
+### 变更
+
+- 手动检查更新且已是最新时，按钮内显示「已是最新版本」并保持到下次点击，不再弹出 toast
+
 ## [1.3.1] - 2026-12-26
 
 ### Fixed
