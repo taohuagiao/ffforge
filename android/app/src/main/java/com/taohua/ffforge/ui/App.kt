@@ -311,7 +311,7 @@ private fun Header(
                     onClick = onCycleTheme,
                 )
                 HeaderChip(
-                    text = if (language == AppLanguage.EN) "ZH" else "EN",
+                    text = if (language == AppLanguage.EN) "中文" else "EN",
                     onClick = onToggleLanguage,
                 )
             }

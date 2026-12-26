@@ -841,7 +841,6 @@ async function checkUpdateInternal(manual) {
       state.update.phase = "check_error";
       state.update.error = error;
       renderUpdate();
-      toast(t("toast.checkUpdateFailed", { err: error }));
     } else {
       resetUpdateState();
       renderUpdate();
@@ -861,7 +860,7 @@ async function onUpdateButtonClick() {
 
 /* ---------- language ---------- */
 function renderLangButton() {
-  els.langBtn.textContent = isEnglish() ? "ZH" : "EN";
+  els.langBtn.textContent = isEnglish() ? "中文" : "EN";
   els.langBtn.title = t("lang.switch");
   els.langBtn.setAttribute("aria-label", t("lang.switch"));
 }
@@ -1050,8 +1049,8 @@ async function mockInvoke(cmd, args) {
     await sleep(250);
     return {
       available: true,
-      current: "1.3.9",
-      version: "1.3.10",
+      current: "1.3.10",
+      version: "1.3.11",
       notes: "【Added】\n\n- Cancel download button while an update is downloading; cancelling stops the transfer and returns to the initial state\n\n【Fixed】\n\n- Update notes now follow the interface language instead of always showing the English section first\n\n【新增】\n\n- 更新下载过程中新增「取消下载」按钮；取消后立即中止下载并回到初始状态\n\n【修复】\n\n- 更新简介现在跟随界面语言显示，不再总是先显示英文段落",
       date: "",
     };
@@ -1066,8 +1065,8 @@ async function mockInvoke(cmd, args) {
     }
     return {
       available: true,
-      current: "1.3.9",
-      version: "1.3.10",
+      current: "1.3.10",
+      version: "1.3.11",
       notes: "",
       date: "",
     };

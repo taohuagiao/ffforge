@@ -1,6 +1,6 @@
 [package]
 name = "ffforge"
-version = "1.3.9"
+version = "1.3.10"
 description = "FFForge — local compression and format conversion for video, PPT, images, and audio"
 authors = ["taohua"]
 edition = "2021"

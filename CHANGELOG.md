@@ -2,6 +2,24 @@
 
 版本号遵循语义化版本（主版本.次版本.修订号）。
 
+## [1.3.10] - 2026-12-27
+
+### Changed
+
+- Reverted language toggle labels to `EN` / `中文`
+
+### Fixed
+
+- Removed the bottom toast for failed update checks; failure status and error details stay on the top-bar update button
+
+### 变更
+
+- 恢复语言切换按钮文案为 `EN` / `中文`
+
+### 修复
+
+- 移除检查更新失败时的底部文字提示，失败状态和错误详情只显示在顶栏更新按钮上
+
 ## [1.3.9] - 2026-12-27
 
 ### Changed
