@@ -918,8 +918,9 @@ main {
 .update-card {
   position: fixed;
   color: var(--ink);
-  right: 20px;
-  bottom: 88px;
+  top: 72px;
+  right: max(20px, calc((100vw - 940px) / 2 + 24px));
+  bottom: auto;
   width: min(340px, calc(100vw - 32px));
   background: var(--panel);
   border: 1px solid var(--line);
@@ -936,7 +937,7 @@ main {
 @keyframes update-in {
   from {
     opacity: 0;
-    transform: translateY(8px);
+    transform: translateY(-8px);
   }
   to {
     opacity: 1;
@@ -1045,7 +1046,8 @@ main {
   .update-card {
     left: 14px;
     right: 14px;
-    bottom: 96px;
+    top: 96px;
+    bottom: auto;
     width: auto;
   }
 }

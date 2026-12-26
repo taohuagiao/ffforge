@@ -62,6 +62,8 @@ const state = {
 let nextId = 1;
 let toastTimer = 0;
 let mockDownloadCancelled = false;
+let updateHoverOpen = false;
+let updateHoverTimer = 0;
 
 const els = {
   dropzone: document.getElementById("dropzone"),
@@ -659,12 +661,16 @@ function renderUpdate() {
   else if (u.phase === "error") label = t("update.failedTitle");
   els.updateBtnText.textContent = label;
   let hint = t("update.check");
-  if (u.phase === "check_error") hint = t("toast.checkUpdateFailed", { err: u.error });
+  if (u.phase === "available") hint = t("update.updateNow");
+  else if (u.phase === "downloading") hint = t("update.downloading");
+  else if (u.phase === "downloaded") hint = t("update.installNow");
+  else if (u.phase === "installing") hint = t("update.installingShort");
+  else if (u.phase === "check_error") hint = t("toast.checkUpdateFailed", { err: u.error });
   else if (u.phase === "error") hint = t("update.failedDetail", { err: u.error });
   els.updateBtn.title = hint;
 
   const showCard = active.includes(u.phase) || u.phase === "error";
-  els.updateCard.hidden = !showCard || u.dismissed;
+  els.updateCard.hidden = !showCard || !updateHoverOpen || u.dismissed;
   if (els.updateCard.hidden) return;
 
   if (u.phase === "available") els.updateTitle.textContent = t("update.foundTitle", { version: u.version });
@@ -695,20 +701,33 @@ function renderUpdate() {
   else els.updateStatus.textContent = "";
 
   const actions = [];
-  if (u.phase === "available") {
-    actions.push(makeUpdateButton("primary", t("update.updateNow"), () => { startDownload(); }));
-    actions.push(makeUpdateButton("ghost", t("update.later"), dismissUpdateCard));
-  } else if (u.phase === "downloading") {
+  if (u.phase === "downloading") {
     actions.push(makeUpdateButton("ghost", t("update.cancelDownload"), () => { cancelDownload(); }));
-    actions.push(makeUpdateButton("ghost", t("update.backgroundDownload"), dismissUpdateCard));
   } else if (u.phase === "downloaded") {
-    actions.push(makeUpdateButton("primary", t("update.installNow"), () => { installUpdate(); }));
     actions.push(makeUpdateButton("ghost", t("update.disableAuto"), () => { closeAutoUpdate(); }));
-  } else if (u.phase === "error") {
-    actions.push(makeUpdateButton("primary", t("update.retry"), () => { checkUpdateInternal(true); }));
-    actions.push(makeUpdateButton("ghost", t("update.close"), dismissUpdateCard));
   }
+  els.updateActions.hidden = actions.length === 0;
   els.updateActions.replaceChildren(...actions);
+}
+
+function setUpdateHover(open) {
+  clearTimeout(updateHoverTimer);
+  updateHoverTimer = 0;
+  if (open) {
+    if (!updateHoverOpen || state.update.dismissed) {
+      updateHoverOpen = true;
+      state.update.dismissed = false;
+      renderUpdate();
+    }
+    return;
+  }
+  if (!updateHoverOpen) return;
+  updateHoverTimer = setTimeout(() => {
+    updateHoverTimer = 0;
+    updateHoverOpen = false;
+    state.update.dismissed = false;
+    renderUpdate();
+  }, 180);
 }
 
 function dismissUpdateCard() {
@@ -850,11 +869,15 @@ async function checkUpdateInternal(manual) {
 
 async function onUpdateButtonClick() {
   const u = state.update;
-  if (["available", "downloading", "downloaded", "installing"].includes(u.phase)) {
-    u.dismissed = false;
-    renderUpdate();
+  if (u.phase === "available") {
+    await startDownload();
     return;
   }
+  if (u.phase === "downloaded") {
+    await installUpdate();
+    return;
+  }
+  if (u.phase === "downloading" || u.phase === "checking" || u.phase === "installing") return;
   await checkUpdateInternal(true);
 }
 
@@ -920,6 +943,10 @@ function bindEvents() {
   });
 
   els.updateBtn.addEventListener("click", onUpdateButtonClick);
+  els.updateBtn.addEventListener("mouseenter", () => setUpdateHover(true));
+  els.updateBtn.addEventListener("mouseleave", () => setUpdateHover(false));
+  els.updateCard.addEventListener("mouseenter", () => setUpdateHover(true));
+  els.updateCard.addEventListener("mouseleave", () => setUpdateHover(false));
   els.updateClose.addEventListener("click", dismissUpdateCard);
   els.updateClose.append(icon("remove"));
 
@@ -1049,8 +1076,8 @@ async function mockInvoke(cmd, args) {
     await sleep(250);
     return {
       available: true,
-      current: "1.3.10",
-      version: "1.3.11",
+      current: "1.3.11",
+      version: "1.3.12",
       notes: "【Added】\n\n- Cancel download button while an update is downloading; cancelling stops the transfer and returns to the initial state\n\n【Fixed】\n\n- Update notes now follow the interface language instead of always showing the English section first\n\n【新增】\n\n- 更新下载过程中新增「取消下载」按钮；取消后立即中止下载并回到初始状态\n\n【修复】\n\n- 更新简介现在跟随界面语言显示，不再总是先显示英文段落",
       date: "",
     };
@@ -1065,8 +1092,8 @@ async function mockInvoke(cmd, args) {
     }
     return {
       available: true,
-      current: "1.3.10",
-      version: "1.3.11",
+      current: "1.3.11",
+      version: "1.3.12",
       notes: "",
       date: "",
     };

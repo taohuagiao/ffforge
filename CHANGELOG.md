@@ -2,6 +2,18 @@
 
 版本号遵循语义化版本（主版本.次版本.修订号）。
 
+## [1.3.11] - 2026-12-27
+
+### Changed
+
+- The top-bar update button now performs every update action directly: clicking when an update is available starts downloading, and clicking when ready installs and restarts
+- The update card now pops up on hover over the update button and shows update notes and progress
+
+### 变更
+
+- 顶栏更新按钮合并全部操作：发现更新点击直接下载，下载完成点击直接安装并重启
+- 更新卡片改为鼠标悬停在更新按钮上时弹出，仅展示更新简介与下载进度
+
 ## [1.3.10] - 2026-12-27
 
 ### Changed
