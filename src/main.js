@@ -619,6 +619,7 @@ function renderUpdate() {
   els.updateBtn.disabled = u.phase === "checking" || u.phase === "installing";
   let label = t("update.check");
   if (u.phase === "checking") label = t("update.checking");
+  else if (u.phase === "latest") label = t("update.latest");
   else if (u.phase === "available") label = t("update.available", { version: u.version });
   else if (u.phase === "downloading") {
     label = pct === null ? t("update.downloading") : t("update.downloadingPct", { pct });
@@ -767,8 +768,8 @@ async function checkUpdateInternal(manual) {
       if (manual) await startDownload();
     } else {
       resetUpdateState();
+      if (manual) state.update.phase = "latest";
       renderUpdate();
-      if (manual) toast(t("toast.upToDate"));
     }
   } catch (err) {
     resetUpdateState();
