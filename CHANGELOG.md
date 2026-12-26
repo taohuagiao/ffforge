@@ -2,6 +2,16 @@
 
 版本号遵循语义化版本（主版本.次版本.修订号）。
 
+## [1.3.12] - 2026-12-27
+
+### Changed
+
+- Update notes scrollbar is now thin and subtle to fit the card, and scrolling anywhere over the update card scrolls the notes
+
+### 变更
+
+- 更新简介滚动条改为细淡样式融入卡片，鼠标在卡片任意位置滚轮都可滚动简介
+
 ## [1.3.11] - 2026-12-27
 
 ### Changed

@@ -947,6 +947,13 @@ function bindEvents() {
   els.updateBtn.addEventListener("mouseleave", () => setUpdateHover(false));
   els.updateCard.addEventListener("mouseenter", () => setUpdateHover(true));
   els.updateCard.addEventListener("mouseleave", () => setUpdateHover(false));
+  els.updateCard.addEventListener("wheel", (e) => {
+    const notes = els.updateNotes;
+    if (notes.hidden || notes.scrollHeight <= notes.clientHeight) return;
+    if (e.target === notes || notes.contains(e.target)) return;
+    e.preventDefault();
+    notes.scrollTop += e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
+  }, { passive: false });
   els.updateClose.addEventListener("click", dismissUpdateCard);
   els.updateClose.append(icon("remove"));
 
@@ -1076,8 +1083,8 @@ async function mockInvoke(cmd, args) {
     await sleep(250);
     return {
       available: true,
-      current: "1.3.11",
-      version: "1.3.12",
+      current: "1.3.12",
+      version: "1.3.13",
       notes: "【Added】\n\n- Cancel download button while an update is downloading; cancelling stops the transfer and returns to the initial state\n\n【Fixed】\n\n- Update notes now follow the interface language instead of always showing the English section first\n\n【新增】\n\n- 更新下载过程中新增「取消下载」按钮；取消后立即中止下载并回到初始状态\n\n【修复】\n\n- 更新简介现在跟随界面语言显示，不再总是先显示英文段落",
       date: "",
     };
@@ -1092,8 +1099,8 @@ async function mockInvoke(cmd, args) {
     }
     return {
       available: true,
-      current: "1.3.11",
-      version: "1.3.12",
+      current: "1.3.12",
+      version: "1.3.13",
       notes: "",
       date: "",
     };
