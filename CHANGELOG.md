@@ -2,6 +2,16 @@
 
 版本号遵循语义化版本（主版本.次版本.修订号）。
 
+## [1.3.1] - 2026-12-26
+
+### Fixed
+
+- Fixed in-app updates failing on Linux RPM installs (Fedora rpm 6 defaults to `%_pkgverify_level all`, which rejects unsigned packages). RPM updates now install via `pkexec rpm -U --nosignature` after the updater's signature verification passes. Users on 1.2.1 / 1.3.0 need to install 1.3.1 manually once (`sudo rpm -U --nosignature FFForge-1.3.1-...rpm`); later updates work in-app.
+
+### 修复
+
+- 修复 Linux RPM 版应用内更新失败的问题（Fedora rpm 6 默认 `%_pkgverify_level all`，拒绝未签名的 RPM 包）。更新器完成签名校验后，RPM 改为通过 `pkexec rpm -U --nosignature` 安装。1.2.1 / 1.3.0 用户需手动安装一次 1.3.1（`sudo rpm -U --nosignature FFForge-1.3.1-...rpm`），之后即可在应用内更新
+
 ## [1.3.0] - 2026-12-26
 
 ### Added

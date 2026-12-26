@@ -2,6 +2,8 @@ use serde::Serialize;
 use std::fs;
 use std::sync::Mutex;
 use tauri::{Emitter, Manager};
+#[cfg(target_os = "linux")]
+use tauri::utils::{config::BundleType, platform::bundle_type};
 use tauri_plugin_updater::UpdaterExt;
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
@@ -1139,8 +1141,61 @@ async fn install_update(
         }
         done
     };
+    #[cfg(target_os = "linux")]
+    if matches!(bundle_type(), Some(BundleType::Rpm)) {
+        install_rpm_update(&pending.bytes)?;
+        app.restart();
+    }
     update.install(&pending.bytes).map_err(|e| e.to_string())?;
     app.restart();
+}
+
+/// rpm 6 on Fedora defaults to `%_pkgverify_level all`, which rejects
+/// unsigned packages. Tauri RPMs only carry the updater's minisign
+/// signature (already verified before this point), so tell rpm to skip
+/// its GPG check while still checking the digest.
+#[cfg(target_os = "linux")]
+fn install_rpm_update(bytes: &[u8]) -> Result<(), String> {
+    if !bytes.starts_with(b"\xed\xab\xee\xdb") {
+        return Err("更新包不是有效的 RPM 文件".to_string());
+    }
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis())
+        .unwrap_or_default();
+    let path = std::env::temp_dir().join(format!(
+        "ffforge-update-{}-{stamp}.rpm",
+        std::process::id()
+    ));
+    fs::write(&path, bytes).map_err(|e| format!("无法写入更新包：{e}"))?;
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = fs::set_permissions(&path, fs::Permissions::from_mode(0o644));
+    }
+    let output = rpm_update_command(&path).output();
+    let _ = fs::remove_file(&path);
+    match output {
+        Ok(out) if out.status.success() => Ok(()),
+        Ok(out) => {
+            let stderr = String::from_utf8_lossy(&out.stderr);
+            let detail = stderr.trim();
+            Err(if detail.is_empty() {
+                "安装更新失败：未获得管理员授权".to_string()
+            } else {
+                format!("安装更新失败：{detail}")
+            })
+        }
+        Err(e) => Err(format!(
+            "安装更新失败：无法启动 pkexec（{e}）"
+        )),
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn rpm_update_command(path: &Path) -> Command {
+    let mut cmd = Command::new("pkexec");
+    cmd.arg("rpm").arg("-U").arg("--nosignature").arg(path);
+    cmd
 }
 
 #[tauri::command]
@@ -1314,6 +1369,21 @@ mod tests {
         names.sort();
         assert_eq!(names, ["[Content_Types].xml", "ppt/media/image1.jpg", "ppt/slides/slide1.xml"]);
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn rpm_install_skips_gpg_signature_check() {
+        let cmd = rpm_update_command(Path::new("/tmp/ffforge-update.rpm"));
+        assert_eq!(cmd.get_program(), "pkexec");
+        let args: Vec<String> = cmd
+            .get_args()
+            .map(|a| a.to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(
+            args,
+            ["rpm", "-U", "--nosignature", "/tmp/ffforge-update.rpm"]
+        );
     }
 
     #[test]
