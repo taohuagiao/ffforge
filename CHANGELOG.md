@@ -2,6 +2,18 @@
 
 版本号遵循语义化版本（主版本.次版本.修订号）。
 
+## [1.3.14] - 2026-12-27
+
+### Added
+
+- Update source now detects region by IP: mainland China checks and downloads through six GitHub mirrors with automatic fallback to GitHub; other regions connect directly to GitHub
+- Update check timeout reduced from 20 seconds to 4 seconds
+
+### 新增
+
+- 更新源按 IP 识别地区：中国大陆优先通过 6 个 GitHub 加速镜像检查与下载，全部失败自动回退 GitHub；其他地区直连 GitHub
+- 更新检查超时从 20 秒缩短到 4 秒
+
 ## [1.3.13] - 2026-12-27
 
 ### Fixed

@@ -8,6 +8,7 @@ use tauri_plugin_updater::UpdaterExt;
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::time::Duration;
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
@@ -32,6 +33,29 @@ const UPDATE_ENDPOINT_FULL: &str =
     "https://github.com/taohuagiao/ffforge/releases/latest/download/latest.json";
 const UPDATE_ENDPOINT_SLIM: &str =
     "https://github.com/taohuagiao/ffforge/releases/latest/download/latest-slim.json";
+const UPDATE_MIRRORS: &[&str] = &[
+    "https://gh-proxy.com/",
+    "https://ghproxy.net/",
+    "https://xsadwsd.kdns.fr/",
+    "https://ghproxy.imciel.com/",
+    "https://tvv.tw/",
+    "https://github.ednovas.xyz/",
+];
+const UPDATE_GEO_APIS: &[&str] = &[
+    "https://api.country.is/",
+    "https://ipwho.is/",
+    "https://ipinfo.io/json",
+    "https://myip.ipip.net",
+];
+const UPDATE_GEO_TIMEOUT: Duration = Duration::from_secs(2);
+const UPDATE_CHECK_TIMEOUT: Duration = Duration::from_secs(4);
+const UPDATE_DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(1800);
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum UpdateRegion {
+    China,
+    Global,
+}
 
 #[derive(Serialize)]
 pub struct ConvertTargets {
@@ -44,6 +68,7 @@ pub struct ConvertTargets {
 struct UpdateState {
     downloaded: Mutex<Option<DownloadedUpdate>>,
     download_abort: Mutex<Option<Box<dyn Fn() + Send + Sync>>>,
+    region: Mutex<Option<UpdateRegion>>,
 }
 
 struct DownloadedUpdate {
@@ -1008,19 +1033,124 @@ fn has_bundled_ffmpeg(app: &tauri::AppHandle) -> bool {
     dir.join("ffmpeg").is_file() || dir.join("ffmpeg.exe").is_file()
 }
 
+fn rustls_provider() {
+    if rustls::crypto::CryptoProvider::get_default().is_none() {
+        let _ = rustls::crypto::ring::default_provider().install_default();
+    }
+}
+
+fn country_from_geo_payload(api: &str, body: &str) -> Option<String> {
+    if api.contains("ipip.net") {
+        return Some(if body.contains("中国") { "CN".into() } else { "XX".into() });
+    }
+    let value: serde_json::Value = serde_json::from_str(body).ok()?;
+    for key in ["country_code", "country"] {
+        if let Some(code) = value.get(key).and_then(|v| v.as_str()) {
+            let code = code.trim();
+            if !code.is_empty() {
+                return Some(code.to_string());
+            }
+        }
+    }
+    None
+}
+
+async fn geo_country(client: &reqwest::Client, api: &str) -> Option<String> {
+    let response = client.get(api).send().await.ok()?;
+    if !response.status().is_success() {
+        return None;
+    }
+    let body = response.text().await.ok()?;
+    country_from_geo_payload(api, &body)
+}
+
+async fn detect_update_region() -> UpdateRegion {
+    rustls_provider();
+    let client = match reqwest::Client::builder().timeout(UPDATE_GEO_TIMEOUT).build() {
+        Ok(client) => client,
+        Err(_) => return UpdateRegion::Global,
+    };
+    let mut tasks = Vec::with_capacity(UPDATE_GEO_APIS.len());
+    for api in UPDATE_GEO_APIS {
+        let client = client.clone();
+        tasks.push(tauri::async_runtime::spawn(async move {
+            geo_country(&client, api).await
+        }));
+    }
+    let mut saw_response = false;
+    for task in tasks {
+        if let Ok(Some(country)) = task.await {
+            saw_response = true;
+            if country.eq_ignore_ascii_case("CN") {
+                return UpdateRegion::China;
+            }
+        }
+    }
+    if saw_response {
+        return UpdateRegion::Global;
+    }
+    // All geo APIs failed: fall back to checking GitHub reachability directly.
+    let reachable = client
+        .get(UPDATE_ENDPOINT_FULL)
+        .header(reqwest::header::ACCEPT, "application/json")
+        .send()
+        .await
+        .map(|response| response.status().is_success())
+        .unwrap_or(false);
+    if reachable {
+        UpdateRegion::Global
+    } else {
+        UpdateRegion::China
+    }
+}
+
+async fn resolve_update_region(state: &UpdateState) -> UpdateRegion {
+    if let Ok(guard) = state.region.lock() {
+        if let Some(region) = *guard {
+            return region;
+        }
+    }
+    let region = detect_update_region().await;
+    if let Ok(mut guard) = state.region.lock() {
+        *guard = Some(region);
+    }
+    region
+}
+
+fn proxied_url(prefix: &str, original: &tauri::Url) -> Option<tauri::Url> {
+    tauri::Url::parse(&format!("{prefix}{original}")).ok()
+}
+
+fn update_endpoints(
+    region: UpdateRegion,
+    endpoint: &str,
+) -> Result<Vec<tauri::Url>, String> {
+    let origin = tauri::Url::parse(endpoint).map_err(|e| e.to_string())?;
+    if region != UpdateRegion::China {
+        return Ok(vec![origin]);
+    }
+    let mut urls: Vec<tauri::Url> = UPDATE_MIRRORS
+        .iter()
+        .filter_map(|prefix| proxied_url(prefix, &origin))
+        .collect();
+    urls.push(origin);
+    Ok(urls)
+}
+
 fn build_updater(
     app: &tauri::AppHandle,
+    region: UpdateRegion,
 ) -> Result<tauri_plugin_updater::Updater, String> {
     let endpoint = if has_bundled_ffmpeg(app) {
         UPDATE_ENDPOINT_FULL
     } else {
         UPDATE_ENDPOINT_SLIM
     };
-    let url = tauri::Url::parse(endpoint).map_err(|e| e.to_string())?;
+    let endpoints = update_endpoints(region, endpoint)?;
     app.updater_builder()
-        .endpoints(vec![url])
+        .endpoints(endpoints)
         .map_err(|e| e.to_string())?
-        .timeout(std::time::Duration::from_secs(20))
+        .timeout(UPDATE_CHECK_TIMEOUT)
         .build()
         .map_err(|e| e.to_string())
 }
@@ -1049,8 +1179,12 @@ fn update_status(
 }
 
 #[tauri::command]
-async fn check_update(app: tauri::AppHandle) -> Result<UpdateStatus, String> {
-    let updater = build_updater(&app)?;
+async fn check_update(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, UpdateState>,
+) -> Result<UpdateStatus, String> {
+    let region = resolve_update_region(&state).await;
+    let updater = build_updater(&app, region)?;
     let update = updater.check().await.map_err(|e| e.to_string())?;
     Ok(update_status(&app, update))
 }
@@ -1075,6 +1209,7 @@ async fn download_update(
             });
         }
     }
+    let region = resolve_update_region(&state).await;
     let task = {
         let mut guard = state
             .download_abort
@@ -1083,7 +1218,7 @@ async fn download_update(
         if guard.is_some() {
             return Err("已有更新任务正在进行".to_string());
         }
-        let updater = build_updater(&app)?;
+        let updater = build_updater(&app, region)?;
         let progress_app = app.clone();
         let task = tauri::async_runtime::spawn(async move {
             let mut update = updater
@@ -1091,24 +1226,62 @@ async fn download_update(
                 .await
                 .map_err(|e| e.to_string())?
                 .ok_or_else(|| "当前已是最新版本".to_string())?;
-            update.timeout = Some(std::time::Duration::from_secs(1800));
+            update.timeout = Some(UPDATE_DOWNLOAD_TIMEOUT);
             let version = update.version.clone();
-            let mut downloaded: u64 = 0;
-            let bytes = update
-                .download(
-                    move |chunk, total| {
-                        downloaded += chunk as u64;
-                        let _ = progress_app.emit(
-                            "update-progress",
-                            UpdateProgress { downloaded, total },
-                        );
+            let original_url = update.download_url.clone();
+            let attempts: Vec<Option<&'static str>> = if region == UpdateRegion::China {
+                UPDATE_MIRRORS
+                    .iter()
+                    .map(|prefix| Some(*prefix))
+                    .chain(std::iter::once(None))
+                    .collect()
+            } else {
+                vec![None]
+            };
+            let mut last_error = String::new();
+            for (index, prefix) in attempts.into_iter().enumerate() {
+                if let Some(prefix) = prefix {
+                    let Some(url) = proxied_url(prefix, &original_url) else {
+                        last_error = "镜像地址无效".to_string();
+                        continue;
+                    };
+                    update.download_url = url;
+                } else {
+                    update.download_url = original_url.clone();
+                }
+                let mut downloaded: u64 = 0;
+                if index > 0 {
+                    let _ = progress_app.emit(
+                        "update-progress",
+                        UpdateProgress { downloaded: 0, total: None },
+                    );
+                }
+                let downloaded_result = update
+                    .download(
+                        |chunk, total| {
+                            downloaded += chunk as u64;
+                            let _ = progress_app.emit(
+                                "update-progress",
+                                UpdateProgress { downloaded, total },
+                            );
+                        },
+                        || {},
+                    )
+                    .await;
+                match downloaded_result {
+                    Ok(bytes) => match update.verify(&bytes) {
+                        Ok(()) => {
+                            return Ok::<DownloadedUpdate, String>(DownloadedUpdate {
+                                version: version.clone(),
+                                bytes,
+                            });
+                        }
+                        Err(e) => last_error = e.to_string(),
                     },
-                    || {},
-                )
-                .await
-                .map_err(|e| e.to_string())?;
-            update.verify(&bytes).map_err(|e| e.to_string())?;
-            Ok::<DownloadedUpdate, String>(DownloadedUpdate { version, bytes })
+                    Err(e) => last_error = e.to_string(),
+                }
+            }
+            Err(format!("更新下载失败：{last_error}"))
         });
         let abort = task.inner().abort_handle();
         *guard = Some(Box::new(move || abort.abort()));
@@ -1145,7 +1318,8 @@ async fn install_update(
     app: tauri::AppHandle,
     state: tauri::State<'_, UpdateState>,
 ) -> Result<(), String> {
-    let updater = build_updater(&app)?;
+    let region = resolve_update_region(&state).await;
+    let updater = build_updater(&app, region)?;
     let update = updater
         .check()
         .await
@@ -1500,6 +1674,38 @@ mod tests {
         assert!(targets.image.contains(&"webp"));
         assert!(targets.audio.contains(&"ogg"));
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn parses_geo_payloads_and_builds_mirror_endpoints() {
+        assert_eq!(
+            country_from_geo_payload("https://api.country.is/", r#"{"country":"CN"}"#),
+            Some("CN".to_string())
+        );
+        assert_eq!(
+            country_from_geo_payload("https://ipwho.is/", r#"{"country_code":"US"}"#),
+            Some("US".to_string())
+        );
+        assert_eq!(
+            country_from_geo_payload("https://myip.ipip.net", "当前 IP：1.2.3.4 来自于：中国 广东"),
+            Some("CN".to_string())
+        );
+        assert_eq!(
+            country_from_geo_payload("https://myip.ipip.net", "当前 IP：1.2.3.4 来自于：美国"),
+            Some("XX".to_string())
+        );
+
+        let global = update_endpoints(UpdateRegion::Global, UPDATE_ENDPOINT_SLIM).unwrap();
+        assert_eq!(global.len(), 1);
+        assert_eq!(global[0].as_str(), UPDATE_ENDPOINT_SLIM);
+
+        let china = update_endpoints(UpdateRegion::China, UPDATE_ENDPOINT_SLIM).unwrap();
+        assert_eq!(china.len(), UPDATE_MIRRORS.len() + 1);
+        assert_eq!(
+            china[0].as_str(),
+            format!("{}{}", UPDATE_MIRRORS[0], UPDATE_ENDPOINT_SLIM)
+        );
+        assert_eq!(china.last().unwrap().as_str(), UPDATE_ENDPOINT_SLIM);
     }
 }
 
